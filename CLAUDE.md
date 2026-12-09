@@ -31,6 +31,7 @@ planned.
 | `make format-check` | `ruff format --check --diff` (CI runs this; `make lint` does not) |
 | `make docs-build` | `mkdocs build --strict` |
 | `make release-bump VERSION=X.Y.Z` | Rewrite the version and promote the changelog section |
+| `RELEASE_BRANCH=release/X.Y.Z make release-check-branch` | Refuse a release branch whose version file, CHANGELOG heading or tag does not name X.Y.Z |
 
 Run the suite against Postgres locally with `DDE_TEST_DATABASE=postgres` and the
 usual `PG*` environment variables pointing at a server. Add `DDE_TEST_USE_TZ=false`
@@ -275,8 +276,8 @@ says why.
 
 ## CI and pre-commit
 
-Eleven jobs in `tests.yml`: `lint`, `docs`, `example` (runs the shop's checks,
-migrations and asserting demo), `floor` (resolves every declared dependency at
+Twelve jobs in `tests.yml`: `lint`, `docs`, `example` (runs the shop's checks,
+migrations and asserting demo), `release-branch` (a `release/` PR only, see Releasing), `floor` (resolves every declared dependency at
 the bottom of its window and runs the suite there), `test` (the Python x Django
 matrix on SQLite), `test-postgres` (a real server, for the half SQLite cannot
 exercise, run once under each `USE_TZ`), `test-psycopg2` (the same server under
@@ -302,6 +303,13 @@ make release-bump VERSION=X.Y.Z   # rewrites version.py, promotes the changelog
 # edit CHANGELOG.md to fill in the new section, review the diff
 # open a PR, get it reviewed, merge to main
 ```
+
+Cut a release from a branch named `release/X.Y.Z` (a suffix, `release/X.Y.Z-anything`, is
+allowed). A PR from such a branch runs `make release-check-branch` in CI (the
+`release branch version` job): it fails until `version.py` reads X.Y.Z, CHANGELOG.md has a
+`## [X.Y.Z]` section and `vX.Y.Z` is not yet tagged, since a merge without the bump releases
+nothing. A release PR from any other branch name, `fix/...` included, is not seen by the
+check, and the bump is then on you.
 
 The release job on `main` short-circuits to a no-op when a `vX.Y.Z` tag for the
 version in source already exists on origin, so an ordinary merge costs nothing.
