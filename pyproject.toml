@@ -68,7 +68,7 @@ Issues = "https://github.com/Artui/django-domain-events/issues"
 dev = [
     "ruff>=0.14.0",
     "ty>=0.0.32",
-    "pre-commit>=4.0.0",
+    "pre-commit>=4.0.0; python_version >= '3.11'",
     "pytest>=8.0.0",
     "pytest-django>=4.9.0",
     "pytest-cov>=6.0.0",
