@@ -9,12 +9,13 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License](https://img.shields.io/pypi/l/django-domain-events.svg)](LICENSE)
 
-A Django domain-event log with in-process fan-out.
+Domain events for Django, saved in the same transaction as the change they describe.
 
-`fire()` records a typed event to a database table inside the caller's
-transaction; a relay delivers it to registered receivers afterwards,
-at-least-once, with per-receiver retry and dead-lettering. **The event exists if
-and only if the change committed.**
+`fire()` writes a typed event to a table in your database, so **the event exists if and only if
+the change committed**. A worker then delivers it to each receiver, with retries, a dead-letter
+state and replay. Delivery is at least once, so a receiver must tolerate a repeat.
+
+It needs no message broker: the queue is a table.
 
 This is not a signals replacement. A database write per event rules out chatty
 notification use, and buys three things signals cannot give you: a crash story,
