@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- The README opens in plain words: what `fire()` guarantees, that delivery is at least once, and that no message broker is needed.
+
 ## [0.18.0] — 2026-11-14
 
 ### Changed
