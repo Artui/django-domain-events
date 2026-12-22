@@ -4,7 +4,7 @@ import importlib
 import re
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
@@ -117,7 +117,7 @@ def test_a_settled_row_keeps_its_outcome(
 ) -> None:
     """Only owed work can be withdrawn."""
     event_id = _fired(order)
-    finished = datetime(2026, 10, 1, tzinfo=timezone.utc)
+    finished = datetime(2026, 10, 1, tzinfo=UTC)
     DeliveryRecord.objects.update(status=settled, completed_at=finished)
 
     assert cancel_deliveries([event_id]) == {"cancelled": 0, "in_flight": 0}

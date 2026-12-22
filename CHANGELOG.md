@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A minor release because it drops Python 3.10. The dependency floors do not move.
+
+### Removed
+
+- **Python 3.10 is no longer supported**; `requires-python` is now `>=3.11`. 0.18.0 is the last release that supports Python 3.10, and pip on 3.10 keeps installing it.
+
 ### Documentation
 
 - The README opens in plain words: what `fire()` guarantees, that delivery is at least once, and that no message broker is needed.

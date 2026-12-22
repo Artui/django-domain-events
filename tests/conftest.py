@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -38,7 +38,7 @@ def order() -> OrderPlaced:
     return OrderPlaced(
         order_id=7,
         total=Decimal("19.99"),
-        placed_at=datetime(2026, 8, 31, 9, 0, tzinfo=timezone.utc),
+        placed_at=datetime(2026, 8, 31, 9, 0, tzinfo=UTC),
         trace=UUID("d29eb6e4-a54c-4f06-8e3b-f1c416264d37"),
         currency=Currency.EUR,
         kind="retail",

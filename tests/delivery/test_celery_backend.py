@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 import celery
@@ -62,9 +62,7 @@ def eager_app() -> Iterator[Celery]:
 def _claimed(order: OrderPlaced) -> int:
     with transaction.atomic():
         fire(order)
-    claim_batch(
-        worker_id="w1", now=datetime.now(timezone.utc), lease=timedelta(minutes=5), limit=10
-    )
+    claim_batch(worker_id="w1", now=datetime.now(UTC), lease=timedelta(minutes=5), limit=10)
     return DeliveryRecord.objects.values_list("pk", flat=True).get(
         receiver_key="testapp.durable_receiver"
     )

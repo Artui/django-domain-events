@@ -4,7 +4,7 @@ import functools
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 import pytest
@@ -313,7 +313,7 @@ def test_give_up_after_reaches_the_catalogue_in_seconds() -> None:
 
 
 def _offer_expiry(evt: object) -> datetime:
-    return datetime(2099, 1, 1, tzinfo=timezone.utc)
+    return datetime(2099, 1, 1, tzinfo=UTC)
 
 
 def test_a_due_delay_reaches_the_catalogue_in_seconds() -> None:

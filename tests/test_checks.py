@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from django.db import connection, connections, transaction
@@ -450,7 +450,7 @@ def _one_row_in_every_status(name_for: Callable[[str], str], key_for: Callable[[
             name=name_for(status.value),
             version=1,
             payload={},
-            occurred_at=datetime(2026, 10, 1, tzinfo=timezone.utc),
+            occurred_at=datetime(2026, 10, 1, tzinfo=UTC),
         )
         DeliveryRecord.objects.create(
             event=event,

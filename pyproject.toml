@@ -7,7 +7,7 @@ name = "django-domain-events"
 dynamic = ["version"]
 description = "A Django domain-event log with in-process fan-out: typed events, a durable outbox, per-receiver retry and dead-letter."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [
     { name = "Artur Veres", email = "artur8118@gmail.com" },
@@ -28,7 +28,6 @@ classifiers = [
     "Operating System :: OS Independent",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -53,8 +52,8 @@ dacite = [
     "dacite>=1.9.2",
 ]
 # A ``TaskBackend`` for Celery, for a project whose workers already run it.
-# 5.5 is the first release supporting Python 3.13, and the floor installs on
-# 3.10. Nothing imports it unless ``TASK_BACKEND`` names the Celery backend.
+# 5.5 is the first release supporting Python 3.13. Nothing imports it unless
+# ``TASK_BACKEND`` names the Celery backend.
 celery = [
     "celery>=5.5.0",
 ]
@@ -68,7 +67,7 @@ Issues = "https://github.com/Artui/django-domain-events/issues"
 dev = [
     "ruff>=0.14.0",
     "ty>=0.0.32",
-    "pre-commit>=4.0.0; python_version >= '3.11'",
+    "pre-commit>=4.0.0",
     "pytest>=8.0.0",
     "pytest-django>=4.9.0",
     "pytest-cov>=6.0.0",
@@ -139,7 +138,7 @@ fail_under = 100
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "UP", "B", "SIM", "I", "TID"]

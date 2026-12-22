@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 
 import pytest
@@ -376,9 +376,7 @@ def test_a_signal_mid_batch_hands_back_the_rest(order: OrderPlaced, record: list
         call_command("deliver_events", "--passes", "3", stdout=out)
 
     assert "succeeded: 1" in out.getvalue(), "the delivery in hand was not finished"
-    taken = claim_batch(
-        worker_id="w2", now=datetime.now(timezone.utc), lease=timedelta(minutes=5), limit=10
-    )
+    taken = claim_batch(worker_id="w2", now=datetime.now(UTC), lease=timedelta(minutes=5), limit=10)
     assert len(taken) == 3, "the rest of the batch was not handed back"
 
 

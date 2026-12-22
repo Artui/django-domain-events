@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, time, timezone
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from enum import Enum
 from typing import Any
@@ -47,7 +47,7 @@ def test_dates_and_times_rebuild_from_their_string_forms() -> None:
         clock: time
 
     value = Stamped(
-        when=datetime(2026, 8, 31, 9, tzinfo=timezone.utc),
+        when=datetime(2026, 8, 31, 9, tzinfo=UTC),
         day=date(2026, 8, 31),
         clock=time(9, 30),
     )
@@ -206,7 +206,7 @@ def test_a_plain_enum_round_trips() -> None:
 def test_microseconds_survive_the_round_trip() -> None:
     """DjangoJSONEncoder truncates to milliseconds, silently changing the event's data."""
     value = Stamped(
-        at=datetime(2026, 8, 31, 12, 0, 0, 123456, tzinfo=timezone.utc),
+        at=datetime(2026, 8, 31, 12, 0, 0, 123456, tzinfo=UTC),
         clock=time(12, 0, 0, 123456),
     )
     assert codec.decode(Stamped, codec.encode(value), 1) == value

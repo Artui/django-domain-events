@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Collection, Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from math import inf
 from typing import Any
 
@@ -170,7 +170,7 @@ _failure_logger = logging.getLogger("django_domain_events.delivery.deliver")
 # Aware, and converted where it is written: a project on ``USE_TZ = False``
 # stores naive local time, and SQLite refuses an aware value there
 # (``test_handing_back_writes_a_lease_the_backend_accepts``).
-GIVEN_BACK = datetime(1970, 1, 1, tzinfo=timezone.utc)
+GIVEN_BACK = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 def report_failure(

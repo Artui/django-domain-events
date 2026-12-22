@@ -4,7 +4,7 @@ import io
 import json
 import logging
 from collections.abc import Iterator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.core.management import call_command
@@ -113,14 +113,14 @@ def test_a_due_callable_may_answer_in_local_time() -> None:
 
 
 def test_a_due_callable_answering_an_aware_time_is_stored_as_local_time() -> None:
-    when = datetime.now(timezone.utc) + timedelta(days=1)
+    when = datetime.now(UTC) + timedelta(days=1)
     receiver(Unheard, key="probe.aware", due=lambda event: when)(lambda event: None)
     _fire()
     assert _row("probe.aware").due_at == django_timezone.make_naive(when)
 
 
 def test_fire_stores_an_aware_occurred_at_as_local_time() -> None:
-    occurred = datetime(2026, 7, 1, 12, 0, tzinfo=timezone.utc)
+    occurred = datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
     with transaction.atomic():
         pk = fire(Unheard(value=1), occurred_at=occurred)
     assert EventRecord.objects.get(pk=pk).occurred_at == django_timezone.make_naive(occurred)
@@ -140,7 +140,7 @@ def test_not_yet_takes_local_time_and_moves_the_row_there() -> None:
 
 
 def test_not_yet_takes_an_aware_time_and_moves_the_row_to_its_local_time() -> None:
-    later = datetime.now(timezone.utc) + timedelta(hours=3)
+    later = datetime.now(UTC) + timedelta(hours=3)
     assert NotYet(later).until == django_timezone.make_naive(later)
 
 
@@ -153,7 +153,7 @@ def test_health_ages_the_backlog_and_takes_an_aware_now() -> None:
     receiver(Unheard, key="probe.owed")(lambda event: None)
     _fire()
     EventRecord.objects.update(recorded_at=django_timezone.now() - timedelta(hours=1))
-    health = outbox_health(now=datetime.now(timezone.utc))
+    health = outbox_health(now=datetime.now(UTC))
     assert health.owed == 1
     out = io.StringIO()
     call_command("events_status", "--format", "json", stdout=out)
@@ -166,7 +166,7 @@ def test_quiet_receivers_compares_with_the_last_success() -> None:
     _fire()
     drain_outbox()
     assert "probe.quiet" not in {q.key for q in quiet_receivers(within=timedelta(hours=1))}
-    later = datetime.now(timezone.utc) + timedelta(hours=2)
+    later = datetime.now(UTC) + timedelta(hours=2)
     assert "probe.quiet" in {q.key for q in quiet_receivers(within=timedelta(hours=1), now=later)}
 
 
@@ -174,7 +174,7 @@ def test_prune_reads_its_window_against_the_rows() -> None:
     receiver(Unheard, key="probe.pruned")(lambda event: None)
     _fire()
     drain_outbox()
-    prune_events(now=datetime.now(timezone.utc) + timedelta(days=365))
+    prune_events(now=datetime.now(UTC) + timedelta(days=365))
     assert not EventRecord.objects.exists()
 
 
@@ -194,7 +194,7 @@ def test_a_drain_told_an_aware_time_runs_what_is_due_by_then() -> None:
         lambda event: ran.append(event.value)
     )
     _fire()
-    drain_outbox(now=datetime.now(timezone.utc) + timedelta(hours=3))
+    drain_outbox(now=datetime.now(UTC) + timedelta(hours=3))
     assert ran == [1]
 
 
@@ -205,7 +205,7 @@ def test_a_relay_on_an_aware_clock_claims_and_delivers() -> None:
     run_relay(
         worker_id="w",
         passes=1,
-        now=lambda: datetime.now(timezone.utc),
+        now=lambda: datetime.now(UTC),
         sleep=lambda seconds: None,
         allow_unsafe_concurrency=True,
     )
@@ -238,7 +238,7 @@ def test_a_claim_told_an_aware_time_writes_it_as_local_time() -> None:
     """claim_batch is public, so it converts the now it is given itself."""
     receiver(Unheard, key="probe.claimed")(lambda event: None)
     _fire()
-    told = datetime.now(timezone.utc)
+    told = datetime.now(UTC)
     assert len(claim_batch(worker_id="w", now=told, lease=timedelta(minutes=5), limit=10)) == 1
     assert _row("probe.claimed").claimed_at == django_timezone.make_naive(told)
 

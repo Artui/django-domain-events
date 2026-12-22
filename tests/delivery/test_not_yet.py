@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.db import transaction
@@ -82,7 +82,7 @@ def test_it_carries_the_time_and_the_reason() -> None:
 def test_without_a_reason_it_says_until_when(settings) -> None:
     # Under USE_TZ = False the time is local, and the message says so.
     settings.USE_TZ = True
-    until = datetime(2099, 1, 1, tzinfo=timezone.utc)
+    until = datetime(2099, 1, 1, tzinfo=UTC)
     assert str(NotYet(until)) == "not due until 2099-01-01T00:00:00+00:00"
 
 

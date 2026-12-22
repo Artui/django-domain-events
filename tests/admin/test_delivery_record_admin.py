@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from django.contrib import admin
@@ -177,7 +177,7 @@ def test_cancelled_rows_can_be_listed_on_their_own(admin_client) -> None:
         name="testapp.Unheard",
         version=1,
         payload={"value": 1},
-        occurred_at=datetime(2026, 9, 16, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 9, 16, tzinfo=UTC),
     )
     for key, status in (("probe.kept", DeliveryStatus.PENDING), ("probe.off", "cancelled")):
         DeliveryRecord.objects.create(
@@ -199,7 +199,7 @@ def test_a_fan_out_delivery_can_be_found_by_its_target(admin_client) -> None:
         name="testapp.Unheard",
         version=1,
         payload={"value": 1},
-        occurred_at=datetime(2026, 9, 16, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 9, 16, tzinfo=UTC),
     )
     for target in ("endpoint-42", "endpoint-7"):
         DeliveryRecord.objects.create(
@@ -220,7 +220,7 @@ def test_the_detail_page_shows_the_digest_as_hex(admin_client) -> None:
         name="testapp.Unheard",
         version=1,
         payload={"value": 1},
-        occurred_at=datetime(2026, 9, 16, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 9, 16, tzinfo=UTC),
     )
     row = DeliveryRecord.objects.create(
         event=event, receiver_key="probe.fan", target="endpoint-42", available_at=event.recorded_at

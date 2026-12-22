@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.db import transaction
@@ -22,7 +22,7 @@ def _claimed(order: OrderPlaced, worker_id: str = "w1") -> tuple[list[int], date
     """Fire one event and claim its rows, returning the ids and the claim time."""
     with transaction.atomic():
         fire(order)
-    claimed_at = datetime.now(timezone.utc)
+    claimed_at = datetime.now(UTC)
     ids = claim_batch(worker_id=worker_id, now=claimed_at, lease=LEASE, limit=10)
     assert len(ids) == 2
     return ids, claimed_at
@@ -65,7 +65,7 @@ def test_handed_back_rows_count_as_lapsed_until_reclaimed(
     hand_back(ids, worker_id="w1", claimed_at=claimed_at)
     assert outbox_health().lapsed_leases == 2
 
-    _claimable_at(datetime.now(timezone.utc))
+    _claimable_at(datetime.now(UTC))
     assert outbox_health().lapsed_leases == 0
 
 
@@ -116,4 +116,4 @@ def test_a_settled_row_is_not_touched(order: OrderPlaced, record: list[str]) -> 
 
 
 def test_an_empty_hand_back_is_a_no_op() -> None:
-    assert hand_back([], worker_id="w1", claimed_at=datetime.now(timezone.utc)) == 0
+    assert hand_back([], worker_id="w1", claimed_at=datetime.now(UTC)) == 0

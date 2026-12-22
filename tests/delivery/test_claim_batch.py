@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -31,7 +31,7 @@ LEASE = timedelta(seconds=300)
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def test_claiming_marks_the_rows_and_returns_their_ids(
@@ -253,7 +253,7 @@ def test_a_lane_with_no_receivers_claims_nothing(order: OrderPlaced, record: lis
 
 def test_without_named_lanes_the_default_lane_sends_the_unfiltered_claim() -> None:
     """Byte for byte, so an undeclared-lane deployment runs the query it always ran."""
-    fixed = datetime(2026, 10, 10, 12, 0, tzinfo=timezone.utc)
+    fixed = datetime(2026, 10, 10, 12, 0, tzinfo=UTC)
 
     def sql(**kwargs: str) -> list[str]:
         with CaptureQueriesContext(connection) as captured:

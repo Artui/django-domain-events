@@ -4,8 +4,7 @@ import dataclasses
 import hashlib
 import inspect
 from collections.abc import Callable, Iterable, Mapping
-from datetime import datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from asgiref.sync import iscoroutinefunction
@@ -115,7 +114,7 @@ def as_stored(value: datetime) -> datetime:
         timezone.make_aware(value, timezone.get_default_timezone())
         if timezone.is_naive(value)
         else value
-    ).astimezone(dt_timezone.utc)
+    ).astimezone(UTC)
 
 
 def require_aware_where_stored_aware(value: datetime, refusal: str) -> None:

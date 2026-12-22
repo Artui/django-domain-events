@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -288,7 +288,7 @@ def test_a_due_time_is_recorded_on_the_registration(due: object) -> None:
         registry._receivers.pop("tests.scheduled", None)
 
 
-@pytest.mark.parametrize("due", [3600, "48h", datetime(2026, 10, 1, tzinfo=timezone.utc)])
+@pytest.mark.parametrize("due", [3600, "48h", datetime(2026, 10, 1, tzinfo=UTC)])
 def test_a_due_that_is_neither_a_delay_nor_a_callable_is_refused(due: object) -> None:
     """A bare number has no unit, and a fixed datetime fires once for every event."""
     with pytest.raises(TypeError, match="due must be a timedelta or a callable"):

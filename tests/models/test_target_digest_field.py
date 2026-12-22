@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import django
 import pytest
@@ -40,7 +40,7 @@ def _event() -> EventRecord:
         name="testapp.OrderPlaced",
         version=1,
         payload={},
-        occurred_at=datetime(2026, 8, 31, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 8, 31, tzinfo=UTC),
     )
 
 
@@ -92,7 +92,7 @@ def test_a_bulk_insert_compiles_to_one_unnest_statement_for_postgres(
             event_id=1,
             receiver_key="probe.fan",
             target=f"endpoint-{n}",
-            available_at=datetime(2026, 8, 31, tzinfo=timezone.utc),
+            available_at=datetime(2026, 8, 31, tzinfo=UTC),
         )
         for n in range(3)
     ]

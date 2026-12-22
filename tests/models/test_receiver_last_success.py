@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from django.db import IntegrityError, transaction
@@ -9,7 +9,7 @@ from django_domain_events.models.receiver_last_success import ReceiverLastSucces
 
 pytestmark = pytest.mark.django_db
 
-AT = datetime(2026, 10, 1, 9, 0, tzinfo=timezone.utc)
+AT = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 
 
 def test_it_identifies_itself_by_receiver_and_time() -> None:

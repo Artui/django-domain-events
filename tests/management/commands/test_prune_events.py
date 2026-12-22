@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 
 import pytest
@@ -18,7 +18,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 def test_it_reports_what_it_deleted(record: list[str]) -> None:
     with transaction.atomic():
         fire(PinnedName(value=1))
-    EventRecord.objects.update(recorded_at=datetime.now(timezone.utc) - timedelta(days=200))
+    EventRecord.objects.update(recorded_at=datetime.now(UTC) - timedelta(days=200))
 
     out = StringIO()
     call_command("prune_events", stdout=out)
@@ -28,7 +28,7 @@ def test_it_reports_what_it_deleted(record: list[str]) -> None:
 def test_the_window_can_be_overridden(record: list[str]) -> None:
     with transaction.atomic():
         fire(PinnedName(value=1))
-    EventRecord.objects.update(recorded_at=datetime.now(timezone.utc) - timedelta(days=5))
+    EventRecord.objects.update(recorded_at=datetime.now(UTC) - timedelta(days=5))
 
     out = StringIO()
     call_command("prune_events", "--days", "1", "--limit", "10", stdout=out)
@@ -41,7 +41,7 @@ def test_the_batch_size_is_counted_in_rows(record: list[str]) -> None:
         for _ in range(3):
             fire(PinnedName(value=1))
     events = list(EventRecord.objects.all())
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     DeliveryRecord.objects.bulk_create(
         DeliveryRecord(event=e, receiver_key="testapp.r", available_at=now, status="succeeded")
         for e in events

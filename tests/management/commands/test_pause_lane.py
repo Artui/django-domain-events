@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 
 import pytest
@@ -43,7 +42,7 @@ def _aware(value: datetime) -> datetime:
 
 
 def _ahead(hours: int) -> datetime:
-    return datetime.now(dt_timezone.utc).replace(microsecond=0) + timedelta(hours=hours)
+    return datetime.now(UTC).replace(microsecond=0) + timedelta(hours=hours)
 
 
 def test_until_reads_a_naive_time_in_the_projects_time_zone() -> None:

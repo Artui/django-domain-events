@@ -7,7 +7,7 @@ import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 import django
@@ -131,7 +131,7 @@ def test_the_warning_can_be_turned_off(order: OrderPlaced, record: list[str], se
 
 def test_dedupe_key_and_occurred_at_are_recorded(order: OrderPlaced, record: list[str]) -> None:
     """occurred_at is domain time, which differs from recorded_at on a backfill."""
-    happened = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    happened = datetime(2020, 1, 1, tzinfo=UTC)
     with transaction.atomic():
         fire(order, dedupe_key="order-7", occurred_at=happened)
     row = EventRecord.objects.get()

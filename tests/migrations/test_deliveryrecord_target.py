@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from django.core.management import call_command
@@ -75,7 +75,7 @@ def test_a_row_from_before_the_column_reads_blank_and_still_delivers(
             "tags": ["gift"],
             "note": None,
         },
-        occurred_at=datetime(2026, 9, 16, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 9, 16, tzinfo=UTC),
     )
     old.get_model(APP, "DeliveryRecord").objects.create(
         event_id=event.pk, receiver_key="testapp.durable_receiver", available_at=event.recorded_at

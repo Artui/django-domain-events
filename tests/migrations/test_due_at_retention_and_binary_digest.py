@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib import import_module
 from types import SimpleNamespace
 from typing import Any
@@ -64,7 +64,7 @@ def _populate_the_old_schema() -> int:
         name="testapp.OrderPlaced",
         version=1,
         payload={},
-        occurred_at=datetime(2026, 10, 1, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 10, 1, tzinfo=UTC),
     )
     for target in TARGETS:
         delivery_model.objects.create(
@@ -128,7 +128,7 @@ def test_the_unique_constraint_holds_on_the_converted_digests(
                 receiver_key="probe.fan",
                 target=target,
                 target_digest=hashlib.sha256(target.encode()).digest(),
-                available_at=datetime(2026, 10, 1, tzinfo=timezone.utc),
+                available_at=datetime(2026, 10, 1, tzinfo=UTC),
             )
 
 

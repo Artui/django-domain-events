@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -448,11 +448,11 @@ def test_a_chunk_records_its_last_successes_too() -> None:
     for n, row in enumerate(DeliveryRecord.objects.filter(event=event).order_by("pk")):
         row.receiver_key = "testapp.fan"
         row.target = f"t{n}"
-        row.succeeded_at = datetime(2026, 1, 1 + n, tzinfo=timezone.utc)
+        row.succeeded_at = datetime(2026, 1, 1 + n, tzinfo=UTC)
         row.save()
 
     assert prune_events(batch_size=2) == 1
-    assert _successes() == {"testapp.fan": stored(datetime(2026, 1, 3, tzinfo=timezone.utc))}
+    assert _successes() == {"testapp.fan": stored(datetime(2026, 1, 3, tzinfo=UTC))}
 
 
 def test_the_last_success_is_written_in_the_delete_s_transaction(
