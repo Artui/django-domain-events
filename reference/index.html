@@ -5004,7 +5004,7 @@ delivery row does.</p>
 <code>NOTIFY_COALESCE_SECONDS</code> per database from this process. Skipping one is
 safe for the same reason losing one is: a single wake makes the relay claim
 everything due, and the poll picks up whatever the skipped one announced.
-<code>clock</code> is injected, as <code>sleep</code> is below, so a test moves time rather
+<code>clock</code> is injected, as <code>wait_for_work</code> takes its <code>sleep</code>, so a test moves time rather
 than waiting for it.</p>
 
 

@@ -1154,7 +1154,8 @@ receiver fired. Register a receiver's callbacks with <code>robust=True</code> - 
 <code>.delay()</code> meeting a broker that is down is the usual one.</p>
 <div class="admonition warning">
 <p class="admonition-title">SKIP LOCKED is Postgres and MySQL 8</p>
-<p>SQLite has neither the statement nor the concurrency model that would make
+<p>The relay needs Postgres 12 or later, or MySQL 8.0 or later.
+SQLite has neither the statement nor the concurrency model that would make
 it meaningful. Declaration, <code>INLINE</code>, <code>ON_COMMIT</code>, <code>fire()</code>, the tables and
 <code>drain_outbox()</code> all work on every backend, so <strong>a SQLite test suite is
 fully supported</strong> - but running more than one relay is not.</p>
