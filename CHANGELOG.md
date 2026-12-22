@@ -17,7 +17,7 @@ A minor release because it drops Python 3.10. The dependency floors do not move.
 
 ### Changed
 
-- Modules that held several public functions are now one module each. Every public name still imports from its old module. **A test that patches a name inside one of the split modules must patch the module that uses it**: for `delivery.deliver` that is now `delivery.run_delivery`, `delivery.dispatch_one`, `delivery.deliver_one` or `delivery.deliver_pending`, and for `delivery.wake`, `delivery.notify_relay` or `delivery.wait_for_work`.
+- Modules that held several public functions are now one module each. Every public name still imports from its old module. **A test that patches a name inside one of the split modules must patch the module that uses it**: for `delivery.deliver` that is now `delivery.run_delivery`, `delivery.dispatch_one`, `delivery.deliver_one`, `delivery.deliver_pending` or, for the dispatch `fire()` makes on commit, `delivery.fire`; and for `delivery.wake`, `delivery.notify_relay`, `delivery.wait_for_work` or `delivery.utils`. A patch left on the old module can do nothing without an error.
 
 ### Documentation
 
