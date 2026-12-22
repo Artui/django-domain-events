@@ -31,8 +31,13 @@
 # are and the Release is not marked latest. Never push the tag by hand: it stands
 # for a finished upload, so the re-run would never make one.
 #
+# A merge can land between an upload and the re-run that tags it. `prepare` fails on
+# that merge, because PyPI holds files its commit does not build. A version that was
+# never uploaded is released by whichever merge gets its tests green, and re-running
+# that merge's job finishes it, as long as its rebuilt files match the ones PyPI holds.
+#
 # Required env:
-#   PACKAGE_NAME    Display name (PyPI name). Used in logs only.
+#   PACKAGE_NAME    The name on PyPI, for the logs and for asking PyPI about a version.
 #   VERSION_FILES   Newline-separated `path|awk-extractor` pairs. The awk
 #                   extractor is invoked as `awk -F '"' "/${pattern}/ {print \$2; exit}"`
 #                   so it must select a line of the form `… = "X.Y.Z"`.
@@ -96,15 +101,58 @@ emit_output() {
     fi
 }
 
+tag_on_origin() {
+    [[ -n "$(git ls-remote --tags origin "refs/tags/$1" 2>/dev/null)" ]]
+}
+
 tag_exists() {
-    local tag="$1"
-    if git rev-parse "$tag" >/dev/null 2>&1; then
-        return 0
-    fi
-    if [[ -n "$(git ls-remote --tags origin "$tag" 2>/dev/null)" ]]; then
-        return 0
-    fi
-    return 1
+    git rev-parse -q --verify "refs/tags/$1" >/dev/null || tag_on_origin "$1"
+}
+
+# Whether HEAD itself set the version, rather than a commit before it. HEAD^ is main before
+# the merge, since main takes squash merges only. A version file HEAD^ does not have, or
+# where the pattern finds nothing, says nothing about the version: that is not setting it.
+version_set_by_head() {
+    local entry before
+    entry="$(awk 'NF { print; exit }' <<<"$VERSION_FILES")"
+    before="$(git show "HEAD^:${entry%%|*}" 2>/dev/null \
+        | awk -F '"' "/${entry#*|}/ { print \$2; exit }" || true)"
+    [[ -n "$before" && "$before" != "$1" ]]
+}
+
+# Whether PyPI has the version, saving its answer to the file given. No clear answer ends the
+# run: a guess could publish.
+on_index() {
+    local status
+    status="$(curl -sS -o "${2:-/dev/null}" -w '%{http_code}' --max-time 30 --retry 3 \
+        "https://pypi.org/pypi/$PACKAGE_NAME/$1/json" || true)"
+    case "$status" in
+        200) return 0 ;;
+        404) return 1 ;;
+    esac
+    echo "could not tell whether $PACKAGE_NAME $1 is on PyPI (status '$status')" >&2
+    exit 1
+}
+
+# Whether every file in PyPI's saved answer is one in dist/. A partial upload passes: the
+# re-run completes it.
+index_holds_our_build() {
+    python3 -I - "$1" <<'PY'
+import hashlib
+import json
+import pathlib
+import sys
+
+held = {
+    (file["filename"], file["digests"]["sha256"])
+    for file in json.loads(pathlib.Path(sys.argv[1]).read_text())["urls"]
+}
+ours = {
+    (path.name, hashlib.sha256(path.read_bytes()).hexdigest())
+    for path in pathlib.Path("dist").iterdir()
+}
+sys.exit(not (held and held <= ours))
+PY
 }
 
 # Whether HEAD is the commit the tag names: a re-run of its release job, never a later merge.
@@ -136,7 +184,7 @@ push_tag() {
     until git push origin "$tag"; do
         # A push can land and still report failure. Ask the remote rather than
         # retrying into a "tag already exists" error and reporting that instead.
-        if [[ -n "$(git ls-remote --tags origin "$tag" 2>/dev/null)" ]]; then
+        if tag_on_origin "$tag"; then
             log "$tag reached the remote despite the error, continuing"
             return 0
         fi
@@ -174,7 +222,7 @@ extract_changelog_section() {
 }
 
 do_prepare() {
-    local version docs=true
+    local version answer docs=true may_be_uploaded=false
     released=true
     version="$(extract_versions)"
     log "package=$PACKAGE_NAME version=$version"
@@ -196,7 +244,12 @@ do_prepare() {
             emit_output version "$version"
             return 0
         fi
-        log "v$version is tagged on this commit, finishing its release without an upload"
+        if ! tag_on_origin "v$version" && ! on_index "$version"; then
+            released=true
+        fi
+        log "v$version is tagged on this commit, finishing its release (upload: $released)"
+    elif ! version_set_by_head "$version"; then
+        may_be_uploaded=true
     fi
     if newer_version_tagged "$version"; then
         log "a newer version is tagged, leaving its docs in place"
@@ -208,6 +261,16 @@ do_prepare() {
 
     log "building distributions"
     uv build
+
+    if [[ "$may_be_uploaded" == true ]]; then
+        answer="$(mktemp)"
+        if on_index "$version" "$answer" && ! index_holds_our_build "$answer"; then
+            echo "$PACKAGE_NAME $version is on PyPI, but not known to be this commit's build:" \
+                "re-run the release job that uploaded it, or release a new version" >&2
+            exit 1
+        fi
+        rm -f "$answer"
+    fi
 
     # Metadata lives outside dist/ — pypa/gh-action-pypi-publish uploads
     # every file in its packages-dir, so dist/ must contain only wheels
@@ -237,12 +300,14 @@ do_finalize() {
         return 0
     fi
 
-    if tag_exists "v$version"; then
+    if tag_on_origin "v$version"; then
         log "tag v$version already exists, skipping push"
     else
-        git config user.name 'github-actions[bot]'
-        git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-        git tag -a "v$version" -m "$version"
+        if ! tag_exists "v$version"; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git tag -a "v$version" -m "$version"
+        fi
         push_tag "v$version"
     fi
 
