@@ -25,12 +25,7 @@ LATE_MODULE = "tests.lateapp.events"
 
 @pytest.fixture(autouse=True)
 def _no_leaked_declarations() -> Iterator[None]:
-    """Put the process-wide registry back as this file found it.
-
-    Includes the late app's event and its module: left registered, the event
-    would appear in every catalogue test that runs afterwards, and left in
-    ``sys.modules`` a second run would import nothing and declare nothing.
-    """
+    """Put the process-wide registry back, and unload the late module so it can declare again."""
     yield
     for key in [key for key in registry._receivers if key.startswith("probe.")]:
         registry._receivers.pop(key)

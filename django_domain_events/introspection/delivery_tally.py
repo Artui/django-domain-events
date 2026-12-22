@@ -10,7 +10,7 @@ from django_domain_events.utils import TERMINAL
 def delivery_tally(event_id: int) -> DeliveryTally:
     """How one event's deliveries stand, counted by outcome in a single query."""
     # Models cannot load while the package root is imported, before apps are ready.
-    from django_domain_events.models.delivery_record import DeliveryRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
 
     rows = (
         DeliveryRecord.objects.filter(event_id=event_id)

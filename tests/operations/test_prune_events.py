@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest import mock
 
 import pytest
 from django.db import connection, models, transaction
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone as django_timezone
 
 from django_domain_events.delivery.drain_outbox import drain_outbox
@@ -14,7 +17,10 @@ from django_domain_events.models.delivery_record import DeliveryRecord
 from django_domain_events.models.event_record import EventRecord
 from django_domain_events.models.receiver_last_success import ReceiverLastSuccess
 from django_domain_events.operations import prune_with_counts as prune_module
+from django_domain_events.operations import replay_events as replay_module
 from django_domain_events.operations.prune_events import prune_events
+from django_domain_events.operations.replay_events import replay_events
+from django_domain_events.operations.requeue_dead import requeue_dead
 from django_domain_events.types.delivery_status import DeliveryStatus
 from tests.conftest import Plans, delivery_table_access, event_deleted, stored
 from tests.testapp.events import OrderPlaced, PinnedName
@@ -115,8 +121,6 @@ def test_a_replay_between_the_select_and_the_delete_is_respected(
     order: OrderPlaced, record: list[str]
 ) -> None:
     """Settledness is re-checked at the delete."""
-    from django_domain_events.operations.replay_events import replay_events
-
     with transaction.atomic():
         event_id = fire(order)
     drain_outbox()
@@ -562,11 +566,6 @@ def test_a_replay_in_flight_is_not_deleted_under(
     order: OrderPlaced, record: list[str], batch_size: int | None
 ) -> None:
     """A prune under an open replay waits for it, then sees the event owed."""
-    import threading
-    from unittest import mock
-
-    from django_domain_events.operations import replay_events as replay_module
-
     with transaction.atomic():
         event_id = fire(order)
     drain_outbox()
@@ -605,8 +604,6 @@ def test_a_replay_of_an_event_pruned_in_the_meantime_skips_it(
     order: OrderPlaced, record: list[str]
 ) -> None:
     """The event is read, then a prune deletes it before the replay locks it."""
-    from django_domain_events.operations.replay_events import replay_events
-
     with transaction.atomic():
         event_id = fire(order)
     drain_outbox()
@@ -631,10 +628,6 @@ def test_requeue_dead_locks_the_events_before_it_reopens_their_rows(
     order: OrderPlaced, record: list[str]
 ) -> None:
     """The lock is taken before the rows are reopened: statement order matters."""
-    from django.test.utils import CaptureQueriesContext
-
-    from django_domain_events.operations.requeue_dead import requeue_dead
-
     event = _recorded(DeliveryStatus.DEAD)
 
     with CaptureQueriesContext(connection) as queries:

@@ -10,6 +10,7 @@ import pytest
 from celery import Celery
 from django.db import transaction
 
+from django_domain_events.declaration.registry import registry
 from django_domain_events.delivery.celery_backend import (
     TASK_NAME,
     CeleryBackend,
@@ -19,6 +20,7 @@ from django_domain_events.delivery.claim_batch import claim_batch
 from django_domain_events.delivery.deliver import dispatch_one
 from django_domain_events.delivery.fire import fire
 from django_domain_events.models.delivery_record import DeliveryRecord
+from django_domain_events.settings import get_task_backend
 from django_domain_events.types.delivery_status import DeliveryStatus
 from tests.testapp.events import OrderPlaced
 
@@ -30,8 +32,6 @@ BACKEND = "django_domain_events.delivery.celery_backend.CeleryBackend"
 @pytest.fixture
 def task_site(settings) -> Iterator[None]:
     """``testapp.durable_receiver`` declared ``site="task"``, handed to Celery."""
-    from django_domain_events.declaration.registry import registry
-
     settings.DJANGO_DOMAIN_EVENTS = {"TASK_BACKEND": BACKEND}
     entry = registry.receiver_for_key("testapp.durable_receiver")
     object.__setattr__(entry, "site", "task")
@@ -43,12 +43,7 @@ def task_site(settings) -> Iterator[None]:
 
 @pytest.fixture
 def eager_app() -> Iterator[Celery]:
-    """A Celery app that runs ``apply_async`` in-process, current for one test.
-
-    The previous current app is put back afterwards, because ``shared_task``
-    resolves against whichever app is current at call time and an app left
-    current would leak eager mode into every later test.
-    """
+    """A Celery app running tasks in-process, current for one test so eager mode does not leak."""
     previous = celery.current_app._get_current_object()
     app = Celery("tests", set_as_current=False)
     app.conf.update(task_always_eager=True, task_eager_propagates=True, broker_url="memory://")
@@ -103,8 +98,6 @@ def test_the_message_carries_the_claim_as_json(
 
 def test_a_configured_queue_is_named_on_the_message(settings) -> None:
     """Options reach the constructor through the mapping form of the setting."""
-    from django_domain_events.settings import get_task_backend
-
     settings.DJANGO_DOMAIN_EVENTS = {"TASK_BACKEND": {"BACKEND": BACKEND, "queue": "events"}}
     backend = get_task_backend()
     assert isinstance(backend, CeleryBackend)

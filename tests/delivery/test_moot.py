@@ -9,12 +9,12 @@ from django.db import transaction
 import django_domain_events
 from django_domain_events.declaration.receiver import receiver
 from django_domain_events.declaration.registry import registry
-from django_domain_events.delivery import deliver as deliver_module
 from django_domain_events.delivery.deliver import deliver_one
 from django_domain_events.delivery.django_tasks_backend import deliver_delivery
 from django_domain_events.delivery.drain_outbox import drain_outbox
 from django_domain_events.delivery.fire import fire
 from django_domain_events.delivery.moot import Moot
+from django_domain_events.delivery.utils import delivery_logger
 from django_domain_events.introspection.outbox_health import outbox_health
 from django_domain_events.introspection.quiet_receivers import quiet_receivers
 from django_domain_events.models.delivery_record import DeliveryRecord
@@ -192,14 +192,12 @@ def test_it_is_logged_at_debug_and_not_above(caplog: pytest.LogCaptureFixture) -
     _moot()
     _fire()
 
-    with caplog.at_level("DEBUG", logger=deliver_module.logger.name):
+    with caplog.at_level("DEBUG", logger=delivery_logger.name):
         drain_outbox()
 
     said = [r for r in caplog.records if "moot" in r.getMessage()]
     assert [r.levelname for r in said] == ["DEBUG"]
-    assert not [
-        r for r in caplog.records if r.levelno >= 20 and r.name == deliver_module.logger.name
-    ]
+    assert not [r for r in caplog.records if r.levelno >= 20 and r.name == delivery_logger.name]
 
 
 class _ImmediateBackend:

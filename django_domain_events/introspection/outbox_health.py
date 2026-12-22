@@ -37,8 +37,8 @@ def outbox_health(*, now: datetime | None = None) -> OutboxHealth:
     rather than a query of its own, and carries each lane's pauses, read from
     the records relays write when a receiver defers.
     """
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.models.lane_pause_record import LanePauseRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
+    from django_domain_events.models.lane_pause_record import LanePauseRecord  # noqa: PLC0415 - needs the app registry
 
     moment = in_project_time(now) if now is not None else timezone.now()
     is_owed = owed()

@@ -124,18 +124,7 @@ def delivery_table_access(plan: str) -> set[str]:
 
 @pytest.fixture
 def plans_without_seqscan() -> Plans:
-    """Run a callable and return the Postgres plan of every SELECT it issued.
-
-    With sequential scans priced out, so a plan names an index whenever one
-    *can* serve the predicate. On a test-sized table the planner prefers a
-    sequential scan regardless, which would make an assertion about index use
-    pass or fail on table size rather than on whether the predicate matches
-    the index; with them off, a plan still reads ``Seq Scan`` only when no
-    index can answer the query at all, and that is the defect being guarded.
-
-    The queries are captured from the public function rather than rebuilt in
-    the test, so the plan is of the SQL the function actually sends.
-    """
+    """Return each SELECT's Postgres plan, with no Seq Scan if any index could serve it."""
 
     def run(call: Callable[[], object]) -> list[str]:
         with transaction.atomic():
@@ -157,12 +146,6 @@ def plans_without_seqscan() -> Plans:
 
 @pytest.fixture
 def skip_locked_backend(transactional_db: None) -> None:
-    """Skip the test unless the backend can skip locked rows.
-
-    A fixture rather than a module-level ``skipif``: on Postgres the feature is
-    a constant, but on MySQL it depends on the server version, so reading it
-    queries the server, and at collection time pytest-django refuses that with
-    a ``RuntimeError`` that takes the whole module down instead of skipping it.
-    """
+    """Skip without SKIP LOCKED; a fixture, since MySQL is queried for it, refused at collection."""
     if not connection.features.has_select_for_update_skip_locked:
         pytest.skip("skipped locks are what this asserts, so it needs a backend with them")

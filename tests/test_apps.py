@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import inspect
+import pkgutil
 from collections.abc import Callable
+from importlib import import_module
 from typing import Any
 
 import pytest
@@ -14,9 +15,8 @@ from django_domain_events import checks
 def test_every_check_the_package_defines_is_registered() -> None:
     """A check written but not registered in AppConfig.ready never runs."""
     defined = {
-        function
-        for name, function in inspect.getmembers(checks, inspect.isfunction)
-        if name.startswith("check_") and function.__module__ == checks.__name__
+        getattr(import_module(f"{checks.__name__}.{module.name}"), module.name)
+        for module in pkgutil.iter_modules(checks.__path__)
     }
     registered = set(check_registry.get_checks(include_deployment_checks=True))
     assert defined

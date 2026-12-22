@@ -95,8 +95,6 @@ def test_an_inline_receiver_raising_takes_the_event_row_with_it(
     order: OrderPlaced, record: list[str]
 ) -> None:
     """INLINE needs no durability: its failure rolls back the change and event."""
-    from django_domain_events.declaration.registry import registry
-
     receiver = registry.receiver_for_key("testapp.inline_receiver")
     original = receiver.func
 
@@ -199,8 +197,6 @@ def test_a_non_eager_receiver_waits_for_the_relay(order: OrderPlaced, record: li
 
 def test_an_eager_receiver_raising_leaves_the_row_owed(record: list[str]) -> None:
     """The relay is the fallback, so an eager failure is a retry rather than a loss."""
-    from django_domain_events.declaration.registry import registry
-
     entry = registry.receiver_for_key("testapp.eager")
     original = entry.func
 

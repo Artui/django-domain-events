@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from django.db import transaction
 
+from django_domain_events.declaration.registry import registry
 from django_domain_events.delivery.drain_outbox import drain_outbox
 from django_domain_events.delivery.fire import fire
 from django_domain_events.models.delivery_record import DeliveryRecord
@@ -28,8 +29,6 @@ def test_it_runs_the_real_delivery_path(order: OrderPlaced, record: list[str]) -
 def test_the_payload_is_rebuilt_rather_than_reused(order: OrderPlaced, record: list[str]) -> None:
     """The receiver gets an instance decoded from the row, as another process does."""
     seen: list[OrderPlaced] = []
-    from django_domain_events.declaration.registry import registry
-
     entry = registry.receiver_for_key("testapp.durable_receiver")
     original = entry.func
     object.__setattr__(entry, "func", seen.append)

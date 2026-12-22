@@ -15,7 +15,7 @@ def assert_fired(event_class: type[E], *, times: int | None = None) -> list[E]:
     was called, while the row is what the rest of the system reacts to. Decoding
     on the way out means a payload that cannot round-trip fails here too.
     """
-    from django_domain_events.models.event_record import EventRecord
+    from django_domain_events.models.event_record import EventRecord  # noqa: PLC0415 - needs the app registry
 
     entry = registry.event_for_class(event_class)
     if entry is None:

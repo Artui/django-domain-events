@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from django_domain_events.delivery.deliver import deliver_one
+from typing import Any
+
+from django_domain_events.delivery.deliver_one import deliver_one
 
 
 def deliver_delivery(delivery_id: int, claimed_by: str, claimed_at: str) -> None:
@@ -28,10 +30,10 @@ class DjangoTasksBackend:
         )
 
 
-def _task():
+def _task() -> Any:
     """``django.tasks`` in core from 6.0, ``django_tasks`` from the backport."""
     try:
-        from django.tasks import task
+        from django.tasks import task  # noqa: PLC0415 - core from Django 6.0
     except ImportError:
-        from django_tasks import task
+        from django_tasks import task  # noqa: PLC0415 - the backport, optional
     return task

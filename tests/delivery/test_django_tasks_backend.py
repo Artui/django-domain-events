@@ -2,23 +2,32 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import threading
 import time
 from collections.abc import Iterator
 from datetime import timedelta
 from unittest import mock
 
+import django
 import pytest
+from django.core.exceptions import ImproperlyConfigured
 from django.db import connection, connections, transaction
 from django.utils import timezone as django_timezone
 
+from django_domain_events.declaration.registry import registry
+from django_domain_events.delivery import fire as fire_module
 from django_domain_events.delivery.claim_batch import claim_batch
 from django_domain_events.delivery.deliver import dispatch_one
-from django_domain_events.delivery.django_tasks_backend import deliver_delivery
+from django_domain_events.delivery.django_tasks_backend import _task, deliver_delivery
+from django_domain_events.delivery.drain_outbox import drain_outbox
 from django_domain_events.delivery.fire import fire
 from django_domain_events.models.delivery_record import DeliveryRecord
+from django_domain_events.settings import get_task_backend
+from django_domain_events.types.delivery_mode import DeliveryMode
 from django_domain_events.types.delivery_status import DeliveryStatus
-from tests.conftest import receiver_deleted, receiver_replaced
+from django_domain_events.types.registered_receiver import RegisteredReceiver
+from tests.conftest import receiver_deleted, receiver_registered, receiver_replaced
 from tests.testapp.events import OrderPlaced
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -53,10 +62,7 @@ class RecordingBackend:
 
 @pytest.fixture
 def task_site(settings) -> Iterator[None]:
-    """``testapp.durable_receiver`` declared ``site="task"``, with a recording
-    backend configured to receive what the relay hands off."""
-    from django_domain_events.declaration.registry import registry
-
+    """``testapp.durable_receiver`` declared ``site="task"``, handed off to a recording backend."""
     settings.DJANGO_DOMAIN_EVENTS = {"TASK_BACKEND": BACKEND}
     entry = registry.receiver_for_key("testapp.durable_receiver")
     object.__setattr__(entry, "site", "task")
@@ -180,21 +186,12 @@ def test_the_django_tasks_adapter_enqueues(
 
 def test_the_adapter_falls_back_to_the_backport() -> None:
     """Core gained django.tasks in 6.0; below that the backport is the only path."""
-    import sys
-    from unittest import mock
-
-    from django_domain_events.delivery.django_tasks_backend import _task
-
     with mock.patch.dict(sys.modules, {"django.tasks": None}):
         assert _task().__module__.startswith("django_tasks")
 
 
 def test_the_adapter_prefers_core_when_it_is_there() -> None:
     """A project that has moved past 6.0 should not keep resolving a backport it no longer needs."""
-    import django
-
-    from django_domain_events.delivery.django_tasks_backend import _task
-
     if django.VERSION < (6, 0):
         pytest.skip("core has no django.tasks below 6.0")
     assert _task().__module__.startswith("django.tasks")
@@ -207,9 +204,6 @@ def test_every_delivery_path_honours_the_site(
     settings.DJANGO_DOMAIN_EVENTS = {
         "TASK_BACKEND": "tests.delivery.test_django_tasks_backend.RecordingBackend"
     }
-    from django_domain_events.declaration.registry import registry
-    from django_domain_events.delivery.drain_outbox import drain_outbox
-
     entry = registry.receiver_for_key("testapp.durable_receiver")
     object.__setattr__(entry, "site", "task")
     try:
@@ -226,10 +220,6 @@ def test_every_delivery_path_honours_the_site(
 
 def test_a_task_site_with_no_backend_refuses(order: OrderPlaced, record: list[str]) -> None:
     """Silently running in the relay makes the declaration a lie."""
-    from django.core.exceptions import ImproperlyConfigured
-
-    from django_domain_events.declaration.registry import registry
-
     entry = registry.receiver_for_key("testapp.durable_receiver")
     object.__setattr__(entry, "site", "task")
     try:
@@ -262,8 +252,6 @@ def test_a_broken_backend_does_not_break_relay_site_receivers(
 
 def test_a_backend_can_be_configured_with_options(settings) -> None:
     """A dotted path alone passes no arguments, so options are unreachable."""
-    from django_domain_events.settings import get_task_backend
-
     settings.DJANGO_DOMAIN_EVENTS = {
         "TASK_BACKEND": {
             "BACKEND": "django_domain_events.delivery.django_tasks_backend.DjangoTasksBackend",
@@ -278,15 +266,6 @@ def test_the_task_site_extends_the_lease_before_enqueueing(
     order: OrderPlaced, record: list[str]
 ) -> None:
     """The path where the wait is the point: the row must survive the queue's backlog."""
-    from datetime import timedelta
-
-    from django_domain_events.delivery.claim_batch import claim_batch
-    from django_domain_events.delivery.deliver import dispatch_one
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.types.delivery_mode import DeliveryMode
-    from django_domain_events.types.registered_receiver import RegisteredReceiver
-    from tests.conftest import receiver_registered
-
     enqueued: list[int] = []
 
     class Recording:
@@ -313,7 +292,9 @@ def test_the_task_site_extends_the_lease_before_enqueueing(
     with (
         receiver_deleted("testapp.durable_receiver"),
         receiver_registered(entry),
-        mock.patch("django_domain_events.delivery.deliver.get_task_backend", lambda: Recording()),
+        mock.patch(
+            "django_domain_events.delivery.dispatch_one.get_task_backend", lambda: Recording()
+        ),
     ):
         assert dispatch_one(row.pk, worker_id="w1") is None
 
@@ -326,13 +307,6 @@ def test_the_task_site_extends_the_lease_before_enqueueing(
 @pytest.mark.django_db
 def test_a_lost_row_is_not_enqueued(order: OrderPlaced, record: list[str]) -> None:
     """Enqueueing a row another worker holds hands it to two places."""
-    from django_domain_events.delivery.deliver import dispatch_one
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.types.delivery_mode import DeliveryMode
-    from django_domain_events.types.delivery_status import DeliveryStatus
-    from django_domain_events.types.registered_receiver import RegisteredReceiver
-    from tests.conftest import receiver_registered
-
     enqueued: list[int] = []
 
     class Recording:
@@ -359,7 +333,9 @@ def test_a_lost_row_is_not_enqueued(order: OrderPlaced, record: list[str]) -> No
     with (
         receiver_deleted("testapp.durable_receiver"),
         receiver_registered(entry),
-        mock.patch("django_domain_events.delivery.deliver.get_task_backend", lambda: Recording()),
+        mock.patch(
+            "django_domain_events.delivery.dispatch_one.get_task_backend", lambda: Recording()
+        ),
     ):
         assert dispatch_one(row.pk, worker_id="w1") is None
 
@@ -548,10 +524,7 @@ def test_the_eager_path_hands_off_under_its_own_claim(
     order: OrderPlaced, record: list[str], task_site: None
 ) -> None:
     """The eager path claims as ``eager`` and must dispatch as ``eager``."""
-    from django_domain_events.declaration.registry import registry
-    from django_domain_events.delivery import claim_batch as claim_module
-
-    real = claim_module.claim_batch
+    real = fire_module.claim_batch
 
     def claim_then_lose(**kwargs: object) -> list[int]:
         ids = real(**kwargs)
@@ -561,7 +534,7 @@ def test_the_eager_path_hands_off_under_its_own_claim(
     entry = registry.receiver_for_key("testapp.durable_receiver")
     object.__setattr__(entry, "eager", True)
     try:
-        with mock.patch.object(claim_module, "claim_batch", claim_then_lose), transaction.atomic():
+        with mock.patch.object(fire_module, "claim_batch", claim_then_lose), transaction.atomic():
             fire(order)
     finally:
         object.__setattr__(entry, "eager", False)
@@ -573,8 +546,6 @@ def test_the_take_survives_a_receiver_that_raises(
     order: OrderPlaced, record: list[str], task_site: None
 ) -> None:
     """The take commits on its own, before the receiver's transaction opens."""
-    from django_domain_events.declaration.registry import registry
-
     delivery_id, message = _handed_off(order)
     failures: list[object] = []
 

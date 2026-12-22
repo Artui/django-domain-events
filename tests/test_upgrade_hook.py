@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from importlib import import_module
 from typing import Any
 from unittest import mock
 
@@ -242,11 +243,11 @@ def test_the_codec_is_told_the_version_the_payload_now_is() -> None:
             seen.append(version)
             return event_class(**payload)
 
-    import django_domain_events.settings as settings_module
+    get_codec_module = import_module("django_domain_events.settings.get_codec")
 
     with (
         event_registered(Migrated, "tests.codec_version", version=2),
-        mock.patch.object(settings_module, "get_codec", lambda: RecordingCodec()),
+        mock.patch.object(get_codec_module, "get_codec", lambda: RecordingCodec()),
     ):
         decode_payload(Migrated, {"order_id": 1}, 1)
     assert seen == [2]

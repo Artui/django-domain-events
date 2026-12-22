@@ -14,8 +14,8 @@ import pytest
 from django.db import OperationalError, connection, connections, transaction
 from django.utils import timezone
 
-from django_domain_events.delivery import deliver as deliver_module
 from django_domain_events.delivery import lane_workers as lane_workers_module
+from django_domain_events.delivery import run_delivery as run_delivery_module
 from django_domain_events.delivery.claim_batch import claim_batch
 from django_domain_events.delivery.fire import fire
 from django_domain_events.delivery.lane_workers import LaneWorkers, Result
@@ -400,7 +400,7 @@ def mail_lane(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         lane="mail",
         give_up_after=timedelta(days=1),
     )
-    monkeypatch.setattr(deliver_module.random, "random", lambda: 0.5)
+    monkeypatch.setattr(run_delivery_module.random, "random", lambda: 0.5)
     with event_registered(Mail, "tests.LaneWorkersMail"), receiver_registered(receiver):
         yield
 

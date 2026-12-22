@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from django_domain_events.codecs.dataclass_codec import DataclassCodec
+from django_domain_events.codecs.dataclass_codec import DataclassCodec, _unencodable
 from django_domain_events.codecs.unsupported_payload_type import UnsupportedPayloadType
 from tests.testapp.events import OrderPlaced
 
@@ -226,8 +226,6 @@ def test_a_value_that_cannot_be_written_names_its_field() -> None:
 
 def test_the_refusal_falls_back_when_no_single_field_is_at_fault() -> None:
     """The per-field search is a best effort at naming the culprit."""
-    from django_domain_events.codecs.dataclass_codec import _unencodable
-
     problem = _unencodable(Painted(colour=Colour.RED), {}, TypeError("nope"))
     assert isinstance(problem, UnsupportedPayloadType)
     assert "Painted" in str(problem)

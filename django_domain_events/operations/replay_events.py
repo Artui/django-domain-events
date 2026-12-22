@@ -8,7 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from django_domain_events.declaration.registry import registry
-from django_domain_events.delivery.wake import notify_relay
+from django_domain_events.delivery.notify_relay import notify_relay
 from django_domain_events.delivery.write_alias import write_alias
 from django_domain_events.types.delivery_context import DeliveryContext
 from django_domain_events.types.delivery_mode import DeliveryMode
@@ -72,8 +72,8 @@ def replay_events(
     receiver's reopened row would dead-letter in the relay instead. Either is
     raised to the operator who asked; only the second waits to be found.
     """
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.models.event_record import EventRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
+    from django_domain_events.models.event_record import EventRecord  # noqa: PLC0415 - needs the app registry
 
     wanted = set(receiver_keys) if receiver_keys is not None else None
     alias = write_alias()

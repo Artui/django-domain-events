@@ -12,7 +12,7 @@ from django.utils import timezone as django_timezone
 import django_domain_events
 from django_domain_events.declaration.receiver import receiver
 from django_domain_events.declaration.registry import registry
-from django_domain_events.delivery import deliver as deliver_module
+from django_domain_events.delivery import run_delivery as run_delivery_module
 from django_domain_events.delivery.backoff import backoff
 from django_domain_events.delivery.deliver import deliver_pending
 from django_domain_events.delivery.drain_outbox import drain_outbox
@@ -109,7 +109,7 @@ def test_it_sets_the_schedule_instead_of_the_backoff_curve(settings) -> None:
     _fire()
 
     before = _now()
-    with mock.patch("django_domain_events.delivery.deliver.random.random", return_value=0.5):
+    with mock.patch("django_domain_events.delivery.run_delivery.random.random", return_value=0.5):
         assert deliver_pending(limit=1) == {DeliveryStatus.FAILED: 1}
     after = _now()
 
@@ -259,7 +259,9 @@ def test_the_requested_delay_is_jittered_upwards_only(jitter: float, expected: f
     _fire()
 
     before = _now()
-    with mock.patch("django_domain_events.delivery.deliver.random.random", return_value=jitter):
+    with mock.patch(
+        "django_domain_events.delivery.run_delivery.random.random", return_value=jitter
+    ):
         deliver_pending(limit=1)
     after = _now()
 
@@ -278,7 +280,7 @@ def test_a_jittered_delay_stays_under_the_ceiling(
 
     before = _now()
     with (
-        mock.patch("django_domain_events.delivery.deliver.random.random", return_value=0.9),
+        mock.patch("django_domain_events.delivery.run_delivery.random.random", return_value=0.9),
         caplog.at_level(logging.WARNING, logger="django_domain_events.delivery.deliver"),
     ):
         deliver_pending(limit=1)
@@ -365,7 +367,7 @@ def test_due_at_is_read_before_the_event_timestamp() -> None:
 def test_the_bound_is_reached_at_exactly_give_up_after(elapsed: timedelta, given_up: bool) -> None:
     """Both sides of the comparison, which a real clock cannot pin."""
     now = _now()
-    assert deliver_module._given_up(now - elapsed, now, timedelta(days=1)) is given_up
+    assert run_delivery_module._given_up(now - elapsed, now, timedelta(days=1)) is given_up
 
 
 def test_neither_a_deferral_nor_a_counted_failure_moves_due_at() -> None:

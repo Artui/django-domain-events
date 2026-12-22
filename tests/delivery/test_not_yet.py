@@ -10,12 +10,12 @@ from django.utils import timezone as django_timezone
 import django_domain_events
 from django_domain_events.declaration.receiver import receiver
 from django_domain_events.declaration.registry import registry
-from django_domain_events.delivery import deliver as deliver_module
 from django_domain_events.delivery.claim_batch import claim_batch
 from django_domain_events.delivery.deliver import deliver_one, deliver_pending
 from django_domain_events.delivery.drain_outbox import drain_outbox
 from django_domain_events.delivery.fire import fire
 from django_domain_events.delivery.not_yet import NotYet
+from django_domain_events.delivery.utils import delivery_logger
 from django_domain_events.introspection.outbox_health import outbox_health
 from django_domain_events.models.delivery_record import DeliveryRecord
 from django_domain_events.models.event_record import EventRecord
@@ -285,7 +285,7 @@ def test_a_not_yet_is_logged_at_debug_and_not_at_info(caplog: pytest.LogCaptureF
     _extended_to(_now() + timedelta(hours=24))
     _fire()
 
-    with caplog.at_level("DEBUG", logger=deliver_module.logger.name):
+    with caplog.at_level("DEBUG", logger=delivery_logger.name):
         drain_outbox()
 
     noted = [r for r in caplog.records if "NotYet" in r.getMessage()]

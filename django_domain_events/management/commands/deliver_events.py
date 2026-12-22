@@ -10,10 +10,10 @@ from typing import Any, TypeVar
 
 from django.core.management.base import BaseCommand, CommandError, OutputWrapper
 
-from django_domain_events.delivery.deliver import deliver_pending
+from django_domain_events.delivery.deliver_pending import deliver_pending
 from django_domain_events.delivery.run_relay import run_relay
 from django_domain_events.delivery.utils import lane_threads, require_worker_id
-from django_domain_events.settings import get_relay_startup
+from django_domain_events.settings.get_relay_startup import get_relay_startup
 from django_domain_events.types.registered_receiver import DEFAULT_LANE
 
 # What a container runtime sends to ask for a stop, and what Ctrl-C sends.

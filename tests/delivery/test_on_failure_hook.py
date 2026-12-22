@@ -2,19 +2,23 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.db import transaction
 
 from django_domain_events.declaration.receiver import receiver
 from django_domain_events.declaration.registry import registry
+from django_domain_events.delivery.claim_batch import claim_batch
 from django_domain_events.delivery.drain_outbox import drain_outbox
 from django_domain_events.delivery.fire import fire
+from django_domain_events.delivery.retry_after import RetryAfter
+from django_domain_events.delivery.run_delivery import Fence, _fail
 from django_domain_events.models.delivery_record import DeliveryRecord
 from django_domain_events.models.event_record import EventRecord
 from django_domain_events.types.delivery_failure import DeliveryFailure
 from django_domain_events.types.delivery_status import DeliveryStatus
+from tests.conftest import event_deleted, receiver_deleted
 from tests.testapp.events import Unheard
 
 pytestmark = pytest.mark.django_db
@@ -22,13 +26,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture(autouse=True)
 def _no_leaked_receivers() -> Iterator[None]:
-    """Take this file's ad-hoc receivers back out of the process-wide registry.
-
-    Registering one leaks, and the leak is not local: two unrelated tests
-    asserting that nothing listens to ``Unheard`` went red the first time this
-    file ran. Same private-dict idiom as ``receiver_registered`` in conftest,
-    which exists for the same reason.
-    """
+    """Take back this file's receivers: two other tests assert nothing listens to ``Unheard``."""
     yield
     for key in [key for key in registry._receivers if key.startswith("probe.")]:
         registry._receivers.pop(key)
@@ -156,11 +154,6 @@ def test_a_succeeding_receiver_never_calls_it() -> None:
 
 def test_a_worker_that_lost_the_row_does_not_report_the_failure() -> None:
     """The hook follows the write, not the attempt."""
-    from datetime import timedelta
-
-    from django_domain_events.delivery.claim_batch import claim_batch
-    from django_domain_events.delivery.deliver import _fail, _Fence
-
     seen: list[DeliveryFailure] = []
     receiver(Unheard, key="probe.lostrow", on_failure=seen.append)(lambda event: None)
 
@@ -168,7 +161,7 @@ def test_a_worker_that_lost_the_row_does_not_report_the_failure() -> None:
         fire(Unheard(value=1))
     claim_batch(worker_id="A", now=_now(), lease=timedelta(seconds=-1), limit=10)
     row = DeliveryRecord.objects.get(receiver_key="probe.lostrow")
-    zombie = _Fence(row)
+    zombie = Fence(row)
 
     claim_batch(worker_id="B", now=_now(), lease=timedelta(hours=1), limit=10)
 
@@ -221,9 +214,6 @@ def test_a_failed_attempt_is_logged_with_what_identifies_it(
 
 def test_a_deferral_and_its_give_up_are_logged_too(caplog: pytest.LogCaptureFixture) -> None:
     """A deferral spends no attempt, but the give-up that ends it is a dead letter."""
-    from datetime import timedelta
-
-    from django_domain_events.delivery.retry_after import RetryAfter
 
     def deferring(event: Unheard) -> None:
         raise RetryAfter(1, counts=False)
@@ -247,17 +237,12 @@ def test_a_deferral_and_its_give_up_are_logged_too(caplog: pytest.LogCaptureFixt
 
 def test_a_worker_that_lost_the_row_logs_no_failure(caplog: pytest.LogCaptureFixture) -> None:
     """The log follows the write: only the worker holding the row logs its outcome."""
-    from datetime import timedelta
-
-    from django_domain_events.delivery.claim_batch import claim_batch
-    from django_domain_events.delivery.deliver import _fail, _Fence
-
     receiver(Unheard, key="probe.lostlog")(lambda event: None)
     with transaction.atomic():
         fire(Unheard(value=1))
     claim_batch(worker_id="A", now=_now(), lease=timedelta(seconds=-1), limit=10)
     row = DeliveryRecord.objects.get(receiver_key="probe.lostlog")
-    zombie = _Fence(row)
+    zombie = Fence(row)
     claim_batch(worker_id="B", now=_now(), lease=timedelta(hours=1), limit=10)
 
     with caplog.at_level(logging.WARNING, logger=DELIVER_LOGGER):
@@ -298,7 +283,7 @@ def test_a_dead_letter_for_an_undecodable_payload_this_worker_could_not_record_l
     """As at every other failure, the line follows the write."""
     _fire_undecodable("probe.undecodable_lost", [])
     monkeypatch.setattr(
-        "django_domain_events.delivery.deliver._Fence.write", lambda self, **fields: None
+        "django_domain_events.delivery.fence.Fence.write", lambda self, **fields: None
     )
 
     with caplog.at_level(logging.WARNING, logger=DELIVER_LOGGER):
@@ -311,8 +296,6 @@ def test_a_row_whose_receiver_is_gone_is_orphaned_without_a_failure_line(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Orphaning counts no attempt, so the failure log stays out of it."""
-    from tests.conftest import receiver_deleted
-
     receiver(Unheard, key="probe.gone")(lambda event: None)
     with transaction.atomic():
         fire(Unheard(value=1))
@@ -325,8 +308,6 @@ def test_a_row_whose_receiver_is_gone_is_orphaned_without_a_failure_line(
 
 def test_a_failure_no_exception_raised_says_so(caplog: pytest.LogCaptureFixture) -> None:
     """An unregistered event fails without its receiver, and the line says so."""
-    from tests.conftest import event_deleted
-
     receiver(Unheard, key="probe.unregistered")(lambda event: None)
     with transaction.atomic():
         fire(Unheard(value=1))

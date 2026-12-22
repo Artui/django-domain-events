@@ -8,9 +8,10 @@ from weakref import WeakSet
 
 from django.core.serializers.json import DjangoJSONEncoder
 
-from django_domain_events.scope.attributed import _scope, current_scope
-from django_domain_events.scope.causation import inherited_correlation_id
-from django_domain_events.types.scope import Actor, Scope
+from django_domain_events.scope.current_scope import _scope, current_scope
+from django_domain_events.scope.inherited_correlation_id import inherited_correlation_id
+from django_domain_events.types.actor import Actor
+from django_domain_events.types.scope import Scope
 
 #: Stable, like the Celery backend's task name: messages already on the broker carry it.
 HEADER = "django_domain_events_scope"
@@ -39,8 +40,7 @@ def install_celery_scope(app: Any) -> None:
     installed app's tasks read it. ``suppressed()`` and the causing event do not
     travel, only the chain.
     """
-    # Celery is the [celery] extra; importing it at module level would make the root require it.
-    from celery import signals
+    from celery import signals  # noqa: PLC0415 - the [celery] extra, optional
 
     _installed.add(app)
     signals.before_task_publish.connect(_write_header, dispatch_uid=f"{HEADER}.publish")

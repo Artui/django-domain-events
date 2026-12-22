@@ -11,7 +11,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone as django_timezone
 
 from django_domain_events.delivery import claim_batch as claim_batch_module
-from django_domain_events.delivery.claim_batch import claim_batch
+from django_domain_events.delivery.claim_batch import _locked, claim_batch
 from django_domain_events.delivery.deliver import dispatch_one
 from django_domain_events.delivery.fire import fire
 from django_domain_events.delivery.hand_back import hand_back
@@ -117,9 +117,6 @@ def test_only_ids_narrows_the_claim(order: OrderPlaced, record: list[str]) -> No
 
 def test_it_locks_as_strongly_as_the_backend_allows() -> None:
     """Skipping spares workers a queue, and a blocking FOR UPDATE is still correct."""
-    from django_domain_events.delivery.claim_batch import _locked
-    from django_domain_events.models.delivery_record import DeliveryRecord
-
     base = DeliveryRecord.objects.all()
 
     # The decision the helper makes, not the SQL a backend compiles it to.

@@ -47,11 +47,7 @@ NEVER_AWAITED = "never awaited"
 
 @pytest.fixture(autouse=True)
 def _no_leaked_receivers() -> Iterator[None]:
-    """Take this file's ad-hoc receivers back out of the process-wide registry.
-
-    Nothing else listens to ``Unheard``, and two unrelated tests assert that, so
-    a receiver registered here and left behind would turn them red.
-    """
+    """Take back this file's receivers: two other tests assert nothing listens to ``Unheard``."""
     yield
     for key in [key for key in registry._receivers if key.startswith("probe.")]:
         registry._receivers.pop(key)
@@ -411,7 +407,7 @@ def test_a_verdict_raised_from_a_coroutine_is_read_as_from_a_function(
     row = _owed("probe.verdict")
 
     before = timezone.now()
-    with mock.patch("django_domain_events.delivery.deliver.random.random", return_value=0.0):
+    with mock.patch("django_domain_events.delivery.run_delivery.random.random", return_value=0.0):
         deliver_one(row.pk)
     after = timezone.now()
     row.refresh_from_db()
@@ -576,7 +572,7 @@ def test_a_coroutine_that_cancels_itself_fails_its_attempt() -> None:
     with transaction.atomic():
         fire(Unheard(value=1))
 
-    with mock.patch("django_domain_events.delivery.deliver.random.random", return_value=1.0):
+    with mock.patch("django_domain_events.delivery.run_delivery.random.random", return_value=1.0):
         outcome = deliver_pending(worker_id="probe")
     assert outcome == {DeliveryStatus.FAILED: 1}
     row = DeliveryRecord.objects.get(receiver_key="probe.cancelled")
@@ -665,14 +661,7 @@ def test_an_async_on_failure_hook_that_fails_is_logged_and_swallowed(
 
 @pytest.fixture
 async def _thread_connections_closed() -> AsyncIterator[None]:
-    """Close what ``sync_to_async`` opened on asgiref's shared worker thread.
-
-    Called from a test whose loop runs in the main thread, a thread-sensitive
-    ``sync_to_async`` - the ORM's, and the one Django serves a sync view
-    through - runs on one long-lived worker thread, which keeps its database
-    connection open after the test. On Postgres that open session stops the
-    test database being dropped at the end of the run.
-    """
+    """Close asgiref's worker-thread connection, which would block dropping the test database."""
     yield
     await sync_to_async(connections.close_all)()
 

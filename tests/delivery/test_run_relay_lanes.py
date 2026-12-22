@@ -71,8 +71,7 @@ def _lane_receiver(lane: str, event_class: type, **options: Any) -> RegisteredRe
 
 @pytest.fixture
 def lanes() -> Iterator[None]:
-    """``push`` and ``sms``, each with its own lease, and ``sms`` able to defer
-    without counting, which needs ``give_up_after``."""
+    """``push`` and ``sms``, each with its own lease, and ``sms`` able to defer without counting."""
     ORDER.clear()
     with (
         event_registered(Push, "tests.Push"),

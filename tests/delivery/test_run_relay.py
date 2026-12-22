@@ -15,7 +15,7 @@ from django_domain_events.delivery import run_relay as run_relay_module
 from django_domain_events.delivery.claim_batch import claim_batch
 from django_domain_events.delivery.fire import fire
 from django_domain_events.delivery.retry_after import RetryAfter
-from django_domain_events.delivery.run_relay import run_relay
+from django_domain_events.delivery.run_relay import _deliver_or_survive, run_relay
 from django_domain_events.delivery.wake import wait_for_work
 from django_domain_events.delivery.write_alias import write_alias
 from django_domain_events.models.delivery_record import DeliveryRecord
@@ -110,14 +110,11 @@ def test_the_clock_is_an_argument(order: OrderPlaced, record: list[str]) -> None
 
 def test_the_isolation_helper_swallows_what_deliver_one_does_not() -> None:
     """deliver_one guards the receiver and the decode, not the row fetch."""
-    from django_domain_events.delivery.run_relay import _deliver_or_survive
-
     assert _deliver_or_survive(999_999, "w1", connections[write_alias()]) is None
 
 
 def test_a_lost_row_does_not_stop_the_pass(order: OrderPlaced, record: list[str]) -> None:
     """Rows the relay lost are skipped, and must not end the batch."""
-    from django_domain_events.models.delivery_record import DeliveryRecord
 
     def steal_everything_else(evt: OrderPlaced) -> None:
         DeliveryRecord.objects.exclude(receiver_key="testapp.durable_receiver").update(

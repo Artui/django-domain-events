@@ -114,7 +114,7 @@ def claim_batch(
     no values to nothing at all, so the relay's claim is the one it was
     (``test_without_named_lanes_the_default_lane_sends_the_unfiltered_claim``).
     """
-    from django_domain_events.models.delivery_record import DeliveryRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
 
     now = in_project_time(now)
     retryable = models.Q(status__in=[DeliveryStatus.PENDING, DeliveryStatus.FAILED])
@@ -165,7 +165,7 @@ def claim_batch(
 
 def _report_spent(spent: list[int]) -> None:
     """Tell each dead-lettered row's receiver, once its claim has committed."""
-    from django_domain_events.models.delivery_record import DeliveryRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
 
     for row in DeliveryRecord.objects.select_related("event").filter(pk__in=spent).order_by("pk"):
         report_failure(
@@ -188,7 +188,7 @@ def _claim_once(
     count_lapses: bool,
 ) -> tuple[list[int], list[int]]:
     """Claim up to ``limit`` rows under one lock; return those taken and those dead-lettered."""
-    from django_domain_events.models.delivery_record import DeliveryRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
 
     given_back = in_project_time(GIVEN_BACK)
     taken: list[int] = []

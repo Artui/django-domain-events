@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import ast
+import inspect
+from types import ModuleType
+
 import pytest
 
 import django_domain_events
+import django_domain_events.delivery.fire
 from django_domain_events.version import __version__
 
 
@@ -20,37 +25,25 @@ def test_version_is_a_dotted_release_string() -> None:
 
 def test_the_public_surface_is_importable() -> None:
     """Every name in ``__all__`` resolves."""
-    import django_domain_events
-
     for name in django_domain_events.__all__:
         assert getattr(django_domain_events, name) is not None
 
 
 def test_the_symbol_wins_over_the_submodule_of_the_same_name() -> None:
     """Importing the submodule binds the module, not the symbol, on the package."""
-    import django_domain_events
-    import django_domain_events.delivery.fire
-
     assert callable(django_domain_events.fire)
     assert not hasattr(django_domain_events.fire, "__file__")
-
-    from types import ModuleType
 
     assert isinstance(django_domain_events.delivery.fire, ModuleType)
 
 
 def test_an_unknown_name_raises_attribute_error() -> None:
-    import django_domain_events
-
     with pytest.raises(AttributeError, match="nope"):
         _ = django_domain_events.nope
 
 
 def test_every_name_the_root_binds_is_in_all_in_sorted_order() -> None:
     """A name imported or assigned in ``__init__`` but left out of ``__all__`` is lost to ``*``."""
-    import ast
-    import inspect
-
     tree = ast.parse(inspect.getsource(django_domain_events))
     bound = {
         alias.asname or alias.name

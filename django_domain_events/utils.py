@@ -76,6 +76,7 @@ def label_for(module: str, fallback_name: str) -> str:
 
 def is_async_callable(func: object) -> bool:
     """Whether calling ``func`` gives a coroutine to run rather than a result."""
+    # ty: ignore[deprecated] - asgiref picks asyncio's own only below 3.12, where it is current
     return iscoroutinefunction(func) or iscoroutinefunction(type(func).__call__)
 
 
@@ -151,7 +152,7 @@ def require_valid_upgrade(event_class: type) -> None:
 
 def decode_payload(event_class: type, payload: dict[str, Any], version: int) -> Any:
     """Rebuild an event from a row, migrating an older payload first."""
-    from django_domain_events.settings import get_codec
+    from django_domain_events.settings.get_codec import get_codec  # noqa: PLC0415 - the codecs import this module
 
     entry = registry.event_for_class(event_class)
     hook = getattr(event_class, "upgrade", None)

@@ -16,7 +16,8 @@ from django.utils import timezone as django_timezone
 from django_domain_events.declaration.receiver import receiver
 from django_domain_events.declaration.registry import registry
 from django_domain_events.delivery import claim_batch as claim_module
-from django_domain_events.delivery import deliver as deliver_module
+from django_domain_events.delivery import deliver_pending as deliver_pending_module
+from django_domain_events.delivery import fire as fire_module
 from django_domain_events.delivery import run_relay as run_relay_module
 from django_domain_events.delivery.claim_batch import claim_batch
 from django_domain_events.delivery.deliver import deliver_one, deliver_pending, dispatch_one
@@ -122,7 +123,7 @@ def test_a_uniform_lane_is_claimed_under_its_own_lease() -> None:
     _probe("b", lease_seconds=60)
     _fire()
 
-    with _claimed_leases(deliver_module) as leases:
+    with _claimed_leases(deliver_pending_module) as leases:
         deliver_pending(lane="mail")
 
     assert leases[0] == timedelta(seconds=66)
@@ -133,7 +134,7 @@ def test_a_mixed_lane_is_claimed_under_the_setting() -> None:
     _probe("b", lease_seconds=90)
     _fire()
 
-    with _claimed_leases(deliver_module) as leases:
+    with _claimed_leases(deliver_pending_module) as leases:
         deliver_pending(lane="mail")
 
     assert leases[0] == timedelta(seconds=330)
@@ -145,7 +146,7 @@ def test_a_lane_of_receivers_declaring_no_lease_is_claimed_under_the_setting() -
     _probe("b")
     _fire()
 
-    with _claimed_leases(deliver_module) as leases:
+    with _claimed_leases(deliver_pending_module) as leases:
         deliver_pending(lane="mail")
 
     assert leases[0] == timedelta(seconds=330)
@@ -156,7 +157,7 @@ def test_every_lane_is_claimed_under_its_own_lease() -> None:
     _probe("a", lease_seconds=60)
     _fire()
 
-    with _claimed_leases(deliver_module) as leases:
+    with _claimed_leases(deliver_pending_module) as leases:
         deliver_pending()
 
     assert leases == [timedelta(seconds=330), timedelta(seconds=66)] * 2
@@ -186,7 +187,7 @@ def test_the_eager_attempt_is_claimed_under_its_receivers_lease() -> None:
 
     with (
         receiver_deleted("testapp.eager"),
-        _claimed_leases(claim_module) as leases,
+        _claimed_leases(fire_module) as leases,
         CaptureQueriesContext(connection) as queries,
     ):
         _fire()
@@ -391,8 +392,8 @@ def test_an_eager_attempt_for_long_lease_receivers_recovers_in_the_setting() -> 
 
     with (
         receiver_deleted("testapp.eager"),
-        _claimed_leases(claim_module) as leases,
-        mock.patch.object(deliver_module, "dispatch_one", die),
+        _claimed_leases(fire_module) as leases,
+        mock.patch.object(fire_module, "dispatch_one", die),
         pytest.raises(_RelayDied),
     ):
         _fire()
