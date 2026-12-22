@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import pytest
 
@@ -32,7 +33,6 @@ def test_declared_modes_and_limits_are_recorded() -> None:
 
 def test_the_decorator_returns_the_function_unchanged() -> None:
     """Receivers stay ordinary callables, unit-testable without the outbox."""
-    from django_domain_events.declaration.receiver import receiver
 
     def plain(evt: OrderPlaced) -> None: ...
 
@@ -42,9 +42,6 @@ def test_the_decorator_returns_the_function_unchanged() -> None:
 
 def test_a_callable_with_no_name_refuses_to_guess_a_key() -> None:
     """A partial or callable instance has no stable identity to derive a key from."""
-    from functools import partial
-
-    from django_domain_events.declaration.receiver import receiver
 
     def target(evt: OrderPlaced, extra: int) -> None: ...
 
@@ -53,10 +50,6 @@ def test_a_callable_with_no_name_refuses_to_guess_a_key() -> None:
 
 
 def test_such_a_callable_is_fine_with_an_explicit_key() -> None:
-    from functools import partial
-
-    from django_domain_events.declaration.receiver import receiver
-
     def target(evt: OrderPlaced, extra: int) -> None: ...
 
     bound = partial(target, extra=1)
@@ -66,17 +59,12 @@ def test_such_a_callable_is_fine_with_an_explicit_key() -> None:
 
 def test_an_unknown_execution_site_is_refused() -> None:
     """Caught at declaration: a typo would make the receiver run in the relay forever."""
-    from django_domain_events.declaration.receiver import receiver
-
     with pytest.raises(ValueError, match="site must be"):
         receiver(OrderPlaced, site="celery")
 
 
 def test_a_task_site_needs_a_durable_mode() -> None:
     """INLINE and ON_COMMIT have no delivery row, so there is nothing to hand a backend."""
-    from django_domain_events.declaration.receiver import receiver
-    from django_domain_events.types.delivery_mode import DeliveryMode
-
     with pytest.raises(ValueError, match="needs mode=DURABLE"):
         receiver(OrderPlaced, mode=DeliveryMode.INLINE, site="task")
 
@@ -288,7 +276,7 @@ def test_a_due_time_is_recorded_on_the_registration(due: object) -> None:
         registry._receivers.pop("tests.scheduled", None)
 
 
-@pytest.mark.parametrize("due", [3600, "48h", datetime(2026, 10, 1, tzinfo=timezone.utc)])
+@pytest.mark.parametrize("due", [3600, "48h", datetime(2026, 10, 1, tzinfo=UTC)])
 def test_a_due_that_is_neither_a_delay_nor_a_callable_is_refused(due: object) -> None:
     """A bare number has no unit, and a fixed datetime fires once for every event."""
     with pytest.raises(TypeError, match="due must be a timedelta or a callable"):

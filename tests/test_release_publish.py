@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -157,3 +158,160 @@ def test_a_branch_that_is_not_a_release_fails(repo: Path, branch: str) -> None:
 def test_a_suffixed_branch_still_checks_the_tree(repo: Path) -> None:
     (repo / "pkg" / "version.py").write_text('__version__ = "1.0.0"\n')
     _assert_fails_with(_check(repo, "release/1.1.0-version"), VERSION_MISMATCH)
+
+
+UV_STUB = """#!/usr/bin/env bash
+echo "uv $*" >>"$CALLS"
+if [[ "$1" == build ]]; then
+    mkdir -p dist
+    touch dist/pkg-1.1.0-py3-none-any.whl dist/pkg-1.1.0.tar.gz
+fi
+"""
+
+GH_STUB = """#!/usr/bin/env bash
+echo "gh $*" >>"$CALLS"
+if [[ "$1 $2" == "release view" ]]; then
+    [[ -n "$RELEASE_IS_DRAFT" ]] || exit 1
+    [[ "$*" == *isDraft* ]] && echo "$RELEASE_IS_DRAFT"
+fi
+exit 0
+"""
+
+
+@pytest.fixture
+def origin(repo: Path, tmp_path: Path) -> Path:
+    bare = tmp_path / "origin.git"
+    _git(tmp_path, "clone", "-q", "--bare", str(repo), str(bare))
+    _git(repo, "remote", "add", "origin", str(bare))
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    for name, body in (("uv", UV_STUB), ("gh", GH_STUB)):
+        (stubs / name).write_text(body)
+        (stubs / name).chmod(0o755)
+    return bare
+
+
+def _run(repo: Path, phase: str, *, draft: str = "") -> tuple[dict[str, str], list[str]]:
+    """The step outputs and the uv and gh calls; `draft` is empty when no release exists."""
+    calls, outputs = repo.parent / "calls", repo.parent / "outputs"
+    calls.write_text("")
+    outputs.write_text("")
+    env = {
+        **os.environ,
+        "PATH": f"{repo.parent / 'bin'}{os.pathsep}{os.environ['PATH']}",
+        "PACKAGE_NAME": "pkg",
+        "VERSION_FILES": "pkg/version.py|^__version__[^=]*= *",
+        "GITHUB_ACTIONS": "true",
+        "GITHUB_OUTPUT": str(outputs),
+        "CALLS": str(calls),
+        "RELEASE_IS_DRAFT": draft,
+    }
+    env.pop("DRY_RUN", None)
+    result = subprocess.run(
+        ["bash", str(SCRIPT), phase], cwd=repo, env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    pairs = (line.split("=", 1) for line in outputs.read_text().splitlines())
+    return dict(pairs), calls.read_text().splitlines()
+
+
+def _outputs(released: str, finalize: str, docs: str) -> dict[str, str]:
+    return {"version": "1.1.0", "released": released, "finalize": finalize, "docs": docs}
+
+
+def _created(calls: list[str]) -> list[str]:
+    return [call for call in calls if call.startswith("gh release create v1.1.0 ")]
+
+
+def test_an_untagged_version_runs_every_step(repo: Path, origin: Path) -> None:
+    outputs, _ = _run(repo, "prepare")
+    assert outputs == _outputs("true", "true", "true")
+    _, calls = _run(repo, "finalize")
+    assert len(_created(calls)) == 1
+    _git(origin, "rev-parse", "--verify", "refs/tags/v1.1.0")
+
+
+def test_a_merge_after_the_tag_publishes_nothing(repo: Path, origin: Path) -> None:
+    _git(origin, "tag", "v1.1.0")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "unreleased")
+    assert _run(repo, "prepare") == (_outputs("false", "false", "false"), [])
+    assert _run(repo, "finalize") == ({}, [])
+
+
+def test_a_rerun_on_the_tagged_commit_finishes_the_release(repo: Path, origin: Path) -> None:
+    _git(origin, "tag", "-a", "v1.1.0", "-m", "1.1.0")
+    outputs, calls = _run(repo, "prepare")
+    assert outputs == _outputs("false", "true", "true")
+    assert calls == ["uv run pytest", "uv build"]
+    _, calls = _run(repo, "finalize")
+    (created,) = _created(calls)
+    assert "dist/pkg-1.1.0-py3-none-any.whl dist/pkg-1.1.0.tar.gz" in created
+    assert "--latest=false" not in created
+
+
+@pytest.mark.parametrize(("draft", "creates"), [("false", 0), ("true", 1)])
+def test_a_rerun_keeps_a_published_release_only(
+    repo: Path, origin: Path, draft: str, creates: int
+) -> None:
+    _git(origin, "tag", "v1.1.0")
+    _run(repo, "prepare")
+    _, calls = _run(repo, "finalize", draft=draft)
+    assert len(_created(calls)) == creates
+
+
+@pytest.mark.parametrize("newer", ["v1.2.0", "v1.10.0"])
+def test_a_rerun_behind_a_newer_release_leaves_its_docs(
+    repo: Path, origin: Path, newer: str
+) -> None:
+    _git(origin, "tag", "v1.1.0")
+    _git(origin, "tag", newer)
+    outputs, _ = _run(repo, "prepare")
+    assert outputs == _outputs("false", "true", "false")
+    _, calls = _run(repo, "finalize")
+    assert "--latest=false" in _created(calls)[0]
+
+
+def test_an_untagged_version_behind_a_newer_release_leaves_its_docs(
+    repo: Path, origin: Path
+) -> None:
+    _git(origin, "tag", "v1.2.0")
+    outputs, _ = _run(repo, "prepare")
+    assert outputs == _outputs("true", "true", "false")
+
+
+def test_a_prerelease_tag_is_not_a_newer_release(repo: Path, origin: Path) -> None:
+    _git(origin, "tag", "v1.1.0")
+    _git(origin, "tag", "v1.2.0-rc1")
+    outputs, _ = _run(repo, "prepare")
+    assert outputs["docs"] == "true"
+
+
+def test_versions_are_compared_by_number(repo: Path, origin: Path) -> None:
+    (repo / "pkg" / "version.py").write_text('__version__ = "1.10.0"\n')
+    (repo / "CHANGELOG.md").write_text(CHANGELOG.format(version="1.10.0"))
+    _git(repo, "tag", "v1.9.1")
+    _git(repo, "tag", "v1.10.0")
+    outputs, _ = _run(repo, "prepare")
+    assert outputs["docs"] == "true"
+
+
+def test_a_workstation_rerun_uploads_nothing(repo: Path, origin: Path) -> None:
+    _, calls = _run(repo, "all")
+    assert "uv publish" in calls
+    _, calls = _run(repo, "all")
+    assert "uv publish" not in calls
+    assert len(_created(calls)) == 1
+
+
+def test_each_workflow_step_waits_for_its_own_output() -> None:
+    workflow = SCRIPT.parent.parent / ".github" / "workflows" / "release.yml"
+    gates = {}
+    for step in workflow.read_text().split("\n      - ")[1:]:
+        name = step.splitlines()[0].removeprefix("name: ")
+        gates[name] = re.findall(r"steps\.prepare\.outputs\.(\w+) == 'true'", step)
+    assert {name: found for name, found in gates.items() if found} == {
+        "Publish to PyPI": ["released"],
+        "Tag + GitHub Release": ["finalize"],
+        "Render coverage badge for the docs site": ["docs"],
+        "Deploy docs + coverage badge to gh-pages": ["docs"],
+    }

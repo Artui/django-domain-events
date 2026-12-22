@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from django_domain_events.declaration.receiver import receiver
 from django_domain_events.declaration.registry import registry
-from django_domain_events.delivery import deliver as deliver_module
+from django_domain_events.delivery import run_delivery as run_delivery_module
 from django_domain_events.delivery.claim_batch import claim_batch
 from django_domain_events.delivery.deliver import deliver_one, deliver_pending, dispatch_one
 from django_domain_events.delivery.django_tasks_backend import deliver_delivery
@@ -188,10 +188,7 @@ def not_a_context_manager(context: DeliveryContext) -> None:
 
 @pytest.fixture(autouse=True)
 def _clean() -> Iterator[None]:
-    """Clear the record, and take this file's receivers back out of the registry.
-
-    Nothing else listens to ``Unheard``, and two unrelated tests assert that.
-    """
+    """Clear the record, and take back receivers that tests asserting nobody listens would see."""
     EVENTS.clear()
     ENTERED_ON.clear()
     AT_EXIT.clear()
@@ -509,7 +506,7 @@ def test_the_hook_is_exited_even_when_recording_the_failure_raises(
     receiver(Unheard, key="probe.fails")(fails)
     _hook(settings, "recording")
     row = _owed("probe.fails")
-    monkeypatch.setattr(deliver_module, "_fail", write_fails)
+    monkeypatch.setattr(run_delivery_module, "_fail", write_fails)
 
     with pytest.raises(ConnectionError):
         deliver_one(row.pk)

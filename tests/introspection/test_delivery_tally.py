@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError, fields
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from django.db import connection
@@ -23,7 +23,7 @@ def _event() -> EventRecord:
         name="testapp.OrderPlaced",
         version=1,
         payload={},
-        occurred_at=datetime(2026, 10, 1, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 10, 1, tzinfo=UTC),
     )
 
 

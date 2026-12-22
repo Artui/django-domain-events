@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -11,7 +11,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone as django_timezone
 
 from django_domain_events.delivery import claim_batch as claim_batch_module
-from django_domain_events.delivery.claim_batch import claim_batch
+from django_domain_events.delivery.claim_batch import _locked, claim_batch
 from django_domain_events.delivery.deliver import dispatch_one
 from django_domain_events.delivery.fire import fire
 from django_domain_events.delivery.hand_back import hand_back
@@ -31,7 +31,7 @@ LEASE = timedelta(seconds=300)
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def test_claiming_marks_the_rows_and_returns_their_ids(
@@ -117,9 +117,6 @@ def test_only_ids_narrows_the_claim(order: OrderPlaced, record: list[str]) -> No
 
 def test_it_locks_as_strongly_as_the_backend_allows() -> None:
     """Skipping spares workers a queue, and a blocking FOR UPDATE is still correct."""
-    from django_domain_events.delivery.claim_batch import _locked
-    from django_domain_events.models.delivery_record import DeliveryRecord
-
     base = DeliveryRecord.objects.all()
 
     # The decision the helper makes, not the SQL a backend compiles it to.
@@ -253,7 +250,7 @@ def test_a_lane_with_no_receivers_claims_nothing(order: OrderPlaced, record: lis
 
 def test_without_named_lanes_the_default_lane_sends_the_unfiltered_claim() -> None:
     """Byte for byte, so an undeclared-lane deployment runs the query it always ran."""
-    fixed = datetime(2026, 10, 10, 12, 0, tzinfo=timezone.utc)
+    fixed = datetime(2026, 10, 10, 12, 0, tzinfo=UTC)
 
     def sql(**kwargs: str) -> list[str]:
         with CaptureQueriesContext(connection) as captured:

@@ -10,7 +10,7 @@ from uuid import UUID
 from django_domain_events import DURABLE, INLINE, ON_COMMIT, DeliveryContext, event, receiver
 
 
-class Currency(str, Enum):
+class Currency(str, Enum):  # noqa: UP042 - the base a consumer's own enum has
     EUR = "EUR"
     USD = "USD"
 

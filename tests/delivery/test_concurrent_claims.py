@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.db import connections, transaction
@@ -28,9 +28,7 @@ def _claim(worker_id: str, sink: list[list[int]], barrier: threading.Barrier) ->
     """Claim from this thread's own connection."""
     try:
         barrier.wait(timeout=10)
-        sink.append(
-            claim_batch(worker_id=worker_id, now=datetime.now(timezone.utc), lease=LEASE, limit=50)
-        )
+        sink.append(claim_batch(worker_id=worker_id, now=datetime.now(UTC), lease=LEASE, limit=50))
     finally:
         connections.close_all()
 
@@ -77,7 +75,7 @@ def test_two_relays_racing_a_lapse_to_dead_tell_on_failure_once(
     with receiver_registered(dying):
         with transaction.atomic():
             fire(order)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         DeliveryRecord.objects.filter(receiver_key="tests.dying").update(
             status=DeliveryStatus.CLAIMED,
             attempts=1,

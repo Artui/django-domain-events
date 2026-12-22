@@ -3,18 +3,18 @@ from __future__ import annotations
 import json
 from collections.abc import Generator
 from contextlib import contextmanager
-from contextvars import ContextVar
 from dataclasses import replace
 from typing import Any
 from uuid import UUID, uuid4
 
-from django_domain_events.scope.causation import inherited_correlation_id
-from django_domain_events.types.scope import Actor, Scope
+from django.contrib.auth import get_user_model
 
-# Default None rather than a Scope instance. A default would be shared by every
-# context that never sets one, and Scope carries a dict -- so anything handed
-# that dict could edit what every later unattributed event records.
-_scope: ContextVar[Scope | None] = ContextVar("django_domain_events_scope", default=None)
+from django_domain_events.scope.current_scope import _scope, current_scope
+from django_domain_events.scope.inherited_correlation_id import inherited_correlation_id
+from django_domain_events.types.actor import Actor
+from django_domain_events.types.scope import Scope
+
+__all__ = ["attributed", "current_scope"]
 
 
 @contextmanager
@@ -53,16 +53,6 @@ def attributed(
         _scope.reset(token)
 
 
-def current_scope() -> Scope:
-    """The scope in effect right now. Read at fire time, never later.
-
-    A fresh empty Scope when none is set, not a shared one: a singleton's dict
-    would be handed to callers and to receivers, and one mutation would reach
-    every later event in the process.
-    """
-    return _scope.get() or Scope()
-
-
 def _actor_from(actor: Any, actor_key: str, actor_label: str) -> Actor:
     """Derive the actor triple, once, at capture."""
     if getattr(actor, "is_anonymous", False):
@@ -87,8 +77,6 @@ def _key_for(actor: Any) -> str:
 
 def _user_pk(actor: Any) -> Any:
     """The primary key only when the actor really is the user model."""
-    from django.contrib.auth import get_user_model
-
     user_model = get_user_model()
     if not isinstance(actor, user_model) or actor.pk is None:
         return None

@@ -1,38 +1,38 @@
 from __future__ import annotations
 
-import asyncio
-import inspect
 import warnings
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Any
 from uuid import UUID
 
-from asgiref.sync import async_to_sync
 from django.db import transaction
 from django.utils import timezone
 
 from django_domain_events.declaration.registry import registry
-from django_domain_events.delivery.wake import notify_relay
+from django_domain_events.delivery.call_receiver import call_receiver
+from django_domain_events.delivery.claim_batch import claim_batch
+from django_domain_events.delivery.dispatch_one import dispatch_one
+from django_domain_events.delivery.notify_relay import notify_relay
+from django_domain_events.delivery.run_to_completion import run_to_completion
 from django_domain_events.delivery.write_alias import write_alias
-from django_domain_events.scope.attributed import current_scope
-from django_domain_events.scope.causation import (
-    caused_by,
-    causing_event_id,
-    inherited_correlation_id,
-)
-from django_domain_events.scope.suppressed import suppression_for
-from django_domain_events.settings import get_codec, setting
+from django_domain_events.scope.caused_by import caused_by
+from django_domain_events.scope.causing_event_id import causing_event_id
+from django_domain_events.scope.current_scope import current_scope
+from django_domain_events.scope.inherited_correlation_id import inherited_correlation_id
+from django_domain_events.scope.suppression_for import suppression_for
+from django_domain_events.settings.get_codec import get_codec
+from django_domain_events.settings.setting import setting
 from django_domain_events.types.delivery_context import DeliveryContext
 from django_domain_events.types.delivery_mode import DeliveryMode
 from django_domain_events.utils import (
     as_stored,
     in_project_time,
-    is_async_callable,
     resolve_due,
     resolve_targets,
 )
+
+__all__ = ["call_receiver", "fire", "run_to_completion"]
 
 
 def fire(
@@ -70,8 +70,8 @@ def fire(
     come after suppression: an event suppressed with ``record=False`` returns
     ``None`` unchecked.
     """
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.models.event_record import EventRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
+    from django_domain_events.models.event_record import EventRecord  # noqa: PLC0415 - needs the app registry
 
     entry = registry.event_for_class(type(event))
     if entry is None:
@@ -209,9 +209,7 @@ def _deliver_eagerly(event_id: int, receiver_keys: list[str], alias: str) -> Cal
     """Attempt this event's deliveries in the firing process, once, after commit."""
 
     def run() -> None:
-        from django_domain_events.delivery.claim_batch import claim_batch
-        from django_domain_events.delivery.deliver import dispatch_one
-        from django_domain_events.models.delivery_record import DeliveryRecord
+        from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
 
         delivery_ids = list(
             DeliveryRecord.objects.using(alias)
@@ -235,40 +233,6 @@ def _deliver_eagerly(event_id: int, receiver_keys: list[str], alias: str) -> Cal
             dispatch_one(delivery_id, worker_id="eager")
 
     return run
-
-
-def call_receiver(
-    func: Callable[..., Any], takes_context: bool, event: object, context: DeliveryContext
-) -> None:
-    """Invoke a receiver with the arity its declaration promised, to completion."""
-    run_to_completion(func, *((event, context) if takes_context else (event,)))
-
-
-def run_to_completion(func: Callable[..., Any], *args: object) -> None:
-    """Call a sync or an ``async def`` callable and return once it has finished."""
-    if is_async_callable(func):
-        try:
-            async_to_sync(func)(*args)
-        except asyncio.CancelledError as exc:
-            raise RuntimeError(
-                f"{_name(func)} was cancelled before it finished, so it is recorded as a failure."
-            ) from exc
-        return
-    result = func(*args)
-    if inspect.isawaitable(result) or inspect.isasyncgen(result):
-        if inspect.iscoroutine(result):
-            result.close()
-        raise TypeError(
-            f"{_name(func)} returned {type(result).__name__} instead of finishing its work, "
-            f"so the work was not run. Declare it `async def` with no `yield` in its body, or, "
-            f"if it is a sync wrapper around a coroutine function, mark it with "
-            f"asgiref.sync.markcoroutinefunction."
-        )
-
-
-def _name(func: Callable[..., Any]) -> str:
-    """The callable's qualified name for a message, or its repr where it has none."""
-    return getattr(func, "__qualname__", None) or repr(func)
 
 
 def _bind(

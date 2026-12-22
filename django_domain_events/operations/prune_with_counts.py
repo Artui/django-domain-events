@@ -9,7 +9,7 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from django_domain_events.delivery.write_alias import write_alias
-from django_domain_events.settings import setting
+from django_domain_events.settings.setting import setting
 from django_domain_events.types.delivery_status import DeliveryStatus
 from django_domain_events.types.pruned import Pruned
 from django_domain_events.types.retention import Retention
@@ -32,7 +32,7 @@ def prune_with_counts(
     stop: Callable[[], bool] | None = None,
 ) -> Pruned:
     """``prune_events``, counting the delivery rows it deleted as well."""
-    from django_domain_events.models.event_record import EventRecord
+    from django_domain_events.models.event_record import EventRecord  # noqa: PLC0415 - needs the app registry
 
     size = batch_size if batch_size is not None else setting("PRUNE_BATCH_ROWS")
     if isinstance(size, bool) or not isinstance(size, int) or size < 1:
@@ -83,7 +83,7 @@ class _Seconds(models.Func):
 
 def _deliveries_of_each() -> models.QuerySet[Any]:
     """The delivery rows of the event in the enclosing query."""
-    from django_domain_events.models.delivery_record import DeliveryRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
 
     return DeliveryRecord.objects.filter(event=models.OuterRef("pk"))
 
@@ -92,7 +92,7 @@ def _prune(
     due: models.QuerySet[Any], size: int, limit: int | None, stop: Callable[[], bool] | None
 ) -> Pruned:
     """Delete due events in batches, until none is left, ``limit`` is hit, or ``stop`` says so."""
-    from django_domain_events.models.delivery_record import DeliveryRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
 
     deleted = 0
     rows = 0
@@ -140,7 +140,7 @@ def _fitting(ids: list[int], owners: list[int], size: int) -> list[int]:
 
 def _delete_batch(due: models.QuerySet[Any], batch: list[int]) -> Pruned:
     """Delete these events if they are still due, and count what went."""
-    from django_domain_events.models.delivery_record import DeliveryRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
 
     with transaction.atomic(using=write_alias()):
         locked = _lock_events(batch)
@@ -151,7 +151,7 @@ def _delete_batch(due: models.QuerySet[Any], batch: list[int]) -> Pruned:
 
 def _lock_events(ids: list[int]) -> list[int]:
     """Lock these event rows, in primary key order, and return the ones still there."""
-    from django_domain_events.models.event_record import EventRecord
+    from django_domain_events.models.event_record import EventRecord  # noqa: PLC0415 - needs the app registry
 
     return list(
         EventRecord.objects.using(write_alias())
@@ -164,8 +164,8 @@ def _lock_events(ids: list[int]) -> list[int]:
 
 def _delete_events(ids: list[int]) -> Pruned:
     """Delete these events and their delivery rows, and count both."""
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.models.event_record import EventRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
+    from django_domain_events.models.event_record import EventRecord  # noqa: PLC0415 - needs the app registry
 
     per_model = EventRecord.objects.filter(pk__in=ids).delete()[1]
     return Pruned(
@@ -175,7 +175,7 @@ def _delete_events(ids: list[int]) -> Pruned:
 
 def _delete_chunk(due: models.QuerySet[Any], event_id: int, size: int) -> int:
     """Delete the delivery rows of one due event, leaving the event, and count them."""
-    from django_domain_events.models.delivery_record import DeliveryRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
 
     with transaction.atomic(using=write_alias()):
         _lock_events([event_id])
@@ -193,7 +193,7 @@ def _delete_chunk(due: models.QuerySet[Any], event_id: int, size: int) -> int:
 
 def _record_last_successes(rows: models.QuerySet[Any]) -> None:
     """Keep each receiver's newest success among ``rows``, which are about to go."""
-    from django_domain_events.models.receiver_last_success import ReceiverLastSuccess
+    from django_domain_events.models.receiver_last_success import ReceiverLastSuccess  # noqa: PLC0415 - needs the app registry
 
     newest = dict(
         rows.filter(succeeded_at__isnull=False)

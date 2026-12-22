@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.db import connection, transaction
@@ -253,7 +253,7 @@ def test_the_latest_success_wins_over_older_ones_and_failures() -> None:
         name="testapp.OrderPlaced",
         version=1,
         payload={},
-        occurred_at=datetime(2026, 10, 1, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 10, 1, tzinfo=UTC),
     )
     now = django_timezone.now()
     newest = now - timedelta(days=1)
@@ -284,7 +284,7 @@ def test_each_receiver_costs_one_probe_of_the_last_success_index(
         name="testapp.OrderPlaced",
         version=1,
         payload={},
-        occurred_at=datetime(2026, 10, 1, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 10, 1, tzinfo=UTC),
     )
     now = django_timezone.now()
     DeliveryRecord.objects.bulk_create(

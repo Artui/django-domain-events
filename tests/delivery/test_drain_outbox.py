@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.db import transaction
 
+from django_domain_events.declaration.registry import registry
 from django_domain_events.delivery.drain_outbox import drain_outbox
 from django_domain_events.delivery.fire import fire
 from django_domain_events.models.delivery_record import DeliveryRecord
@@ -28,8 +29,6 @@ def test_it_runs_the_real_delivery_path(order: OrderPlaced, record: list[str]) -
 def test_the_payload_is_rebuilt_rather_than_reused(order: OrderPlaced, record: list[str]) -> None:
     """The receiver gets an instance decoded from the row, as another process does."""
     seen: list[OrderPlaced] = []
-    from django_domain_events.declaration.registry import registry
-
     entry = registry.receiver_for_key("testapp.durable_receiver")
     original = entry.func
     object.__setattr__(entry, "func", seen.append)
@@ -57,7 +56,7 @@ def test_a_drain_leaves_a_row_not_yet_due_alone_until_told_the_time(
     """drain_outbox skips the backoff, never the schedule."""
     with transaction.atomic():
         fire(order)
-    due = datetime.now(timezone.utc) + timedelta(hours=48)
+    due = datetime.now(UTC) + timedelta(hours=48)
     DeliveryRecord.objects.filter(receiver_key="testapp.durable_receiver").update(
         available_at=due, due_at=due
     )
@@ -77,7 +76,7 @@ def test_a_drain_told_the_time_still_skips_the_backoff(
     """now= moves the schedule's clock; it does not turn the backoff back on."""
     with transaction.atomic():
         fire(order)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     DeliveryRecord.objects.update(
         status=DeliveryStatus.FAILED, attempts=1, available_at=now + timedelta(days=1)
     )
@@ -91,7 +90,7 @@ def test_respecting_the_backoff_reads_it_against_the_time_given(
     """With the backoff respected, now= is the moment it is respected at."""
     with transaction.atomic():
         fire(order)
-    retry = datetime.now(timezone.utc) + timedelta(hours=1)
+    retry = datetime.now(UTC) + timedelta(hours=1)
     DeliveryRecord.objects.update(status=DeliveryStatus.FAILED, attempts=1, available_at=retry)
 
     assert drain_outbox(respect_backoff=True) == {}

@@ -6,7 +6,7 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from django_domain_events.delivery.write_alias import write_alias
-from django_domain_events.settings import setting
+from django_domain_events.settings.setting import setting
 from django_domain_events.types.delivery_status import DeliveryStatus
 from django_domain_events.utils import RETRYABLE
 
@@ -85,8 +85,8 @@ def cancel_deliveries(
     meaning no rows rather than every row by
     test_an_empty_row_list_cancels_nothing.
     """
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.models.event_record import EventRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
+    from django_domain_events.models.event_record import EventRecord  # noqa: PLC0415 - needs the app registry
 
     alias = write_alias()
     chunk = setting("BATCH_SIZE")
@@ -120,7 +120,7 @@ def _batches(
     events: list[int], delivery_ids: Iterable[int] | None, chunk: int
 ) -> list[tuple[models.Q, models.Q]]:
     """Each batch as the events to lock and the delivery rows it may write."""
-    from django_domain_events.models.delivery_record import DeliveryRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
 
     if delivery_ids is None:
         return [

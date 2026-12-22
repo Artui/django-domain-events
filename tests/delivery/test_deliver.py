@@ -15,18 +15,22 @@ from django.utils import timezone as django_timezone
 
 from django_domain_events.declaration.receiver import receiver
 from django_domain_events.declaration.registry import registry
-from django_domain_events.delivery import deliver as deliver_module
+from django_domain_events.delivery import deliver_pending as deliver_pending_module
+from django_domain_events.delivery import run_delivery as run_delivery_module
 from django_domain_events.delivery.claim_batch import claim_batch
 from django_domain_events.delivery.deliver import deliver_one, deliver_pending
+from django_domain_events.delivery.dispatch_one import dispatch_one
 from django_domain_events.delivery.django_tasks_backend import deliver_delivery
 from django_domain_events.delivery.drain_outbox import drain_outbox
+from django_domain_events.delivery.fence import Fence
 from django_domain_events.delivery.fire import fire
 from django_domain_events.delivery.not_yet import NotYet
 from django_domain_events.delivery.retry_after import RetryAfter
+from django_domain_events.delivery.utils import delivery_logger
 from django_domain_events.models.delivery_record import DeliveryRecord
 from django_domain_events.models.event_record import EventRecord
 from django_domain_events.models.lane_pause_record import LanePauseRecord
-from django_domain_events.settings import setting
+from django_domain_events.settings import get_codec, setting
 from django_domain_events.types.delivery_context import DeliveryContext
 from django_domain_events.types.delivery_failure import DeliveryFailure
 from django_domain_events.types.delivery_mode import DeliveryMode
@@ -127,8 +131,6 @@ def test_the_payload_round_trips_through_the_real_codec(
     deliver_pending()
 
     stored = EventRecord.objects.get()
-    from django_domain_events.settings import get_codec
-
     rebuilt = get_codec().decode(OrderPlaced, stored.payload, stored.version)
     assert rebuilt == order
 
@@ -280,8 +282,6 @@ def test_drain_delivers_everything_owed_not_one_batch(
     order: OrderPlaced, record: list[str]
 ) -> None:
     """Batch size is an implementation detail of the claim, not a cap."""
-    from django_domain_events.settings import setting
-
     fan_out = 2
     events = setting("BATCH_SIZE") + 5
     with transaction.atomic():
@@ -318,12 +318,10 @@ def test_a_write_conditioned_on_a_lapsed_claim_lands_nowhere(
     order: OrderPlaced, record: list[str]
 ) -> None:
     """A lease can lapse while its worker is still alive and mid-receiver."""
-    from django_domain_events.delivery.deliver import _Fence
-
     with transaction.atomic():
         fire(order)
     claim_batch(worker_id="A", now=django_timezone.now(), lease=timedelta(seconds=-1), limit=10)
-    zombie = _Fence(_delivery("testapp.durable_receiver"))
+    zombie = Fence(_delivery("testapp.durable_receiver"))
 
     claim_batch(worker_id="B", now=django_timezone.now(), lease=timedelta(hours=1), limit=10)
 
@@ -698,7 +696,7 @@ def test_a_receiver_can_declare_its_own_backoff_base(
     order: OrderPlaced, record: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The curve is read at failure time, so a deploy reaches rows in flight."""
-    monkeypatch.setattr(deliver_module.random, "random", lambda: 1.0)
+    monkeypatch.setattr(run_delivery_module.random, "random", lambda: 1.0)
     _fire(order)
 
     with _declared("testapp.durable_receiver", backoff_base_seconds=600):
@@ -712,7 +710,7 @@ def test_a_receiver_can_declare_its_own_backoff_cap(
     order: OrderPlaced, record: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Ten attempts in, the 2-second base has doubled to 1024 seconds."""
-    monkeypatch.setattr(deliver_module.random, "random", lambda: 1.0)
+    monkeypatch.setattr(run_delivery_module.random, "random", lambda: 1.0)
     _fire(order)
     _set("testapp.durable_receiver", attempts=9, max_attempts=20)
     _set("testapp.with_context", attempts=9, max_attempts=20)
@@ -816,7 +814,7 @@ def test_a_deferral_sets_its_lane_aside_and_the_pass_delivers_the_rest(
     """Serving every lane, the pass claims each lane in turn, so a batch is one lane's."""
     seen: list[int] = []
     claimed: list[str | None] = []
-    real = deliver_module.claim_batch
+    real = deliver_pending_module.claim_batch
 
     def spy(**kwargs: Any) -> list[int]:
         claimed.append(kwargs["lane"])
@@ -825,7 +823,7 @@ def test_a_deferral_sets_its_lane_aside_and_the_pass_delivers_the_rest(
     with receiver_registered(dataclasses.replace(_throttled_mail(seen), lane="bulk")):
         for _ in range(3):
             _fire(order)
-        monkeypatch.setattr(deliver_module, "claim_batch", spy)
+        monkeypatch.setattr(deliver_pending_module, "claim_batch", spy)
 
         assert deliver_pending() == {DeliveryStatus.FAILED: 1, DeliveryStatus.SUCCEEDED: 6}
 
@@ -870,7 +868,7 @@ def test_a_deferral_is_reported_to_whoever_dispatched_it(order: OrderPlaced) -> 
             limit=10,
             lane="mail",
         )
-        outcome = deliver_module.dispatch_one(
+        outcome = dispatch_one(
             row_id, worker_id="w1", on_deferral=lambda lane, s: paused.append((lane, s))
         )
 
@@ -892,8 +890,8 @@ def test_a_deferral_this_worker_could_not_record_pauses_nothing(
             limit=10,
             lane="mail",
         )
-        monkeypatch.setattr(deliver_module._Fence, "write", lambda self, **fields: None)
-        outcome = deliver_module.dispatch_one(
+        monkeypatch.setattr(Fence, "write", lambda self, **fields: None)
+        outcome = dispatch_one(
             row_id, worker_id="w1", on_deferral=lambda lane, s: paused.append((lane, s))
         )
 
@@ -950,7 +948,7 @@ def test_a_give_up_this_worker_could_not_record_tells_on_failure_nothing(
         _fire(order)
         EventRecord.objects.update(recorded_at=django_timezone.now() - timedelta(days=2))
         row_id = _claimed("mail")
-        monkeypatch.setattr(deliver_module._Fence, "write", lambda self, **fields: None)
+        monkeypatch.setattr(Fence, "write", lambda self, **fields: None)
 
         assert deliver_one(row_id, worker_id="w1") is None
 
@@ -967,13 +965,13 @@ def test_deliver_pending_claims_in_batches_of_the_size_it_is_given(
 ) -> None:
     """Overrides BATCH_SIZE for claims alone; no limit still drains everything."""
     limits: list[int] = []
-    real = deliver_module.claim_batch
+    real = deliver_pending_module.claim_batch
 
     def spy(**kwargs: Any) -> list[int]:
         limits.append(kwargs["limit"])
         return real(**kwargs)
 
-    monkeypatch.setattr(deliver_module, "claim_batch", spy)
+    monkeypatch.setattr(deliver_pending_module, "claim_batch", spy)
     _fire(order)
 
     assert deliver_pending(batch_size=1) == {DeliveryStatus.SUCCEEDED: 2}
@@ -1079,16 +1077,16 @@ def _spy_on_set_aside(monkeypatch: pytest.MonkeyPatch) -> tuple[list[int], list[
     """Record every read-back and every ``exclude_ids`` a pass hands its claims."""
     read_back: list[int] = []
     exclusions: list[set[int]] = []
-    real_claim = deliver_module.claim_batch
+    real_claim = deliver_pending_module.claim_batch
 
     def spy_claim(**kwargs: Any) -> list[int]:
         exclusions.append(set(kwargs["exclude_ids"]))
         return real_claim(**kwargs)
 
     monkeypatch.setattr(
-        deliver_module, "_left_unfinished", lambda pk: read_back.append(pk) or False
+        deliver_pending_module, "_left_unfinished", lambda pk: read_back.append(pk) or False
     )
-    monkeypatch.setattr(deliver_module, "claim_batch", spy_claim)
+    monkeypatch.setattr(deliver_pending_module, "claim_batch", spy_claim)
     return read_back, exclusions
 
 
@@ -1204,7 +1202,7 @@ def test_a_row_delivered_in_place_is_never_read_back(
 ) -> None:
     """Only a row returned with no outcome, one handed to a task backend, is read back."""
     read_back: list[int] = []
-    monkeypatch.setattr(deliver_module, "_left_unfinished", read_back.append)
+    monkeypatch.setattr(deliver_pending_module, "_left_unfinished", read_back.append)
     _fire(order)
 
     deliver_pending(worker_id="w1", now=django_timezone.now())
@@ -1340,7 +1338,7 @@ def _run_short_lease(
             seen.append(record)
 
     handler = _Capture(level=logging.INFO)
-    deliver_module.logger.addHandler(handler)
+    delivery_logger.addHandler(handler)
     try:
         with receiver_registered(
             dataclasses.replace(entry, func=lambda evt: skew.update(seconds=run_for))
@@ -1351,7 +1349,7 @@ def _run_short_lease(
             claim_batch(worker_id="w1", now=real_now(), lease=timedelta(seconds=60), limit=10)
             assert deliver_one(row.pk, worker_id="w1") == DeliveryStatus.SUCCEEDED
     finally:
-        deliver_module.logger.removeHandler(handler)
+        delivery_logger.removeHandler(handler)
     return [r for r in seen if r.levelno >= logging.WARNING]
 
 

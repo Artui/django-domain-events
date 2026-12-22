@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from django_domain_events.delivery.deliver import deliver_pending
+from django_domain_events.delivery.deliver_pending import deliver_pending
 from django_domain_events.types.delivery_status import DeliveryStatus
 
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 from typing import Any
 
@@ -304,7 +304,7 @@ def test_every_status_is_counted_owed_or_settled_exactly_once() -> None:
         name="testapp.OrderPlaced",
         version=1,
         payload={},
-        occurred_at=datetime(2026, 10, 1, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 10, 1, tzinfo=UTC),
     )
     for status in DeliveryStatus:
         DeliveryRecord.objects.create(

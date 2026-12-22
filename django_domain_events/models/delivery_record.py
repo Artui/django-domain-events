@@ -110,14 +110,14 @@ class DeliveryRecord(models.Model):
     """
 
     class Meta:
-        constraints = [
+        constraints = (
             # The target is part of the identity: one receiver may owe one event to many targets.
             models.UniqueConstraint(
                 fields=["event", "receiver_key", "target_digest"],
                 name="unique_delivery_per_event_receiver_and_target",
-            )
-        ]
-        indexes = [
+            ),
+        )
+        indexes = (
             models.Index(
                 fields=["available_at"],
                 condition=models.Q(status__in=list(RETRYABLE)),
@@ -142,7 +142,7 @@ class DeliveryRecord(models.Model):
                 condition=~models.Q(status=DeliveryStatus.SUCCEEDED),
                 name="dde_unfinished_by_event",
             ),
-        ]
+        )
         verbose_name = "delivery record"
         verbose_name_plural = "delivery records"
 

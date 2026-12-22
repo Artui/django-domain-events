@@ -12,11 +12,11 @@ class LanePauseRecord(models.Model):
     until = models.DateTimeField()
 
     class Meta:
-        constraints = [
+        constraints = (
             # What the relay's write upserts on: one relay pausing a lane again
             # moves its row rather than adding a second.
             models.UniqueConstraint(
                 fields=["lane", "worker_id"],
                 name="unique_lane_pause_per_worker",
-            )
-        ]
+            ),
+        )

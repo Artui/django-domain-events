@@ -15,7 +15,7 @@ from django.utils import timezone
 from django_domain_events.declaration.registry import registry
 from django_domain_events.delivery.backoff import backoff
 from django_domain_events.delivery.claim_batch import claim_batch
-from django_domain_events.delivery.deliver import dispatch_one
+from django_domain_events.delivery.dispatch_one import dispatch_one
 from django_domain_events.delivery.hand_back import hand_back
 from django_domain_events.delivery.lane_rate import LaneRate
 from django_domain_events.delivery.lane_workers import LaneWorkers, Result
@@ -28,10 +28,10 @@ from django_domain_events.delivery.utils import (
     require_worker_id,
     served_lanes,
 )
-from django_domain_events.delivery.wake import wait_for_work
+from django_domain_events.delivery.wait_for_work import wait_for_work
 from django_domain_events.delivery.write_alias import write_alias
 from django_domain_events.operations.prune_with_counts import prune_with_counts
-from django_domain_events.settings import setting
+from django_domain_events.settings.setting import setting
 from django_domain_events.types.delivery_status import DeliveryStatus
 from django_domain_events.types.registered_receiver import DEFAULT_LANE
 from django_domain_events.utils import in_project_time
@@ -601,7 +601,7 @@ def _record_pause_or_survive(
     lane: str, paused_at: datetime, until: datetime, worker_id: str, connection: Any
 ) -> bool:
     """Write this relay's pause of ``lane`` for every relay to read; False if it failed."""
-    from django_domain_events.models.lane_pause_record import LanePauseRecord
+    from django_domain_events.models.lane_pause_record import LanePauseRecord  # noqa: PLC0415 - needs the app registry
 
     try:
         LanePauseRecord.objects.update_or_create(
@@ -623,7 +623,7 @@ def _forget_pauses_or_survive(lanes: Collection[str], worker_id: str, connection
     """Delete this relay's pause records for ``lanes``, which no longer hold."""
     if not lanes:
         return
-    from django_domain_events.models.lane_pause_record import LanePauseRecord
+    from django_domain_events.models.lane_pause_record import LanePauseRecord  # noqa: PLC0415 - needs the app registry
 
     try:
         LanePauseRecord.objects.filter(worker_id=worker_id, lane__in=sorted(lanes)).delete()

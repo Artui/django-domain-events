@@ -3,12 +3,13 @@
 # release-publish.sh — single source of truth for the release flow.
 #
 # Phases:
-#   prepare   Extract version, no-op if already released, run pytest, build dist,
-#             extract CHANGELOG section, write release metadata under
+#   prepare   Extract version, no-op on any commit after the tagged one, run
+#             pytest, build dist, extract CHANGELOG section, write release metadata under
 #             .release-metadata/. (Metadata lives outside dist/ so
 #             `pypa/gh-action-pypi-publish` doesn't try to upload it as a
-#             distribution.) Emits `released=true|false` and `version=…` to
-#             $GITHUB_OUTPUT when running under GitHub Actions.
+#             distribution.) Emits `version=…` and one true|false gate per later
+#             step to $GITHUB_OUTPUT when running under GitHub Actions: `released`
+#             (upload), `finalize` (tag + GitHub Release) and `docs` (deploy).
 #   finalize  Tag, push the tag (retried), and create a GitHub Release with the
 #             wheel + sdist attached. Skipped automatically if prepare decided no
 #             release.
@@ -21,13 +22,14 @@
 #             tag vX.Y.Z does not exist. Otherwise `prepare` on the merge finds
 #             an existing tag and ships nothing, green. Reports every failure.
 #
-# Re-running a failed release job is the intended recovery, so no phase repeats an
-# effect that already landed: `prepare` no-ops once the tag exists, and `finalize`
-# skips a tag or a Release that is already there. The upload between them belongs
-# to the workflow, and carries `skip-existing` for the same reason — without it,
-# a failure in any step after the upload can only be repaired by hand, and the
-# obvious shortcut (pushing the tag manually) makes `prepare` short-circuit, which
-# skips the docs deploy as well.
+# Re-running a failed release job is the intended recovery, at whichever step it
+# failed, so no phase repeats an effect that already landed and none is skipped for
+# an earlier one that did. Before the tag, a re-run is a whole release, and the
+# workflow's upload carries `skip-existing`. After it, the checkout is the tagged
+# commit, which no ordinary merge is: `prepare` rebuilds, turns the upload off, and
+# leaves `finalize` and the docs on. Behind a newer version the docs stay as they
+# are and the Release is not marked latest. Never push the tag by hand: it stands
+# for a finished upload, so the re-run would never make one.
 #
 # Required env:
 #   PACKAGE_NAME    Display name (PyPI name). Used in logs only.
@@ -105,13 +107,31 @@ tag_exists() {
     return 1
 }
 
+# Whether HEAD is the commit the tag names: a re-run of its release job, never a later merge.
+on_tagged_commit() {
+    [[ "$(git rev-parse -q --verify "refs/tags/$1^{commit}")" == "$(git rev-parse HEAD)" ]]
+}
+
+# Whether a higher vX.Y.Z than the given version is tagged. Pre-releases do not count.
+newer_version_tagged() {
+    git tag --list 'v*' | awk -v ver="$1" '
+        BEGIN { split(ver, own, ".") }
+        /^v[0-9]+\.[0-9]+\.[0-9]+$/ {
+            split(substr($0, 2), tag, ".")
+            for (i = 1; i <= 3; i++) {
+                if (tag[i] + 0 > own[i] + 0) newer = 1
+                if (tag[i] + 0 != own[i] + 0) break
+            }
+        }
+        END { exit !newer }'
+}
+
 push_tag() {
     # Retried, because the failure it protects against is transport rather than
     # state. GitHub rejects a healthy tag push with a server-side
     # `remote: fatal error in commit_refs` often enough to have cost a release:
     # the package was already on the index, so the tag, the GitHub Release and
-    # the docs deploy were all lost to one flake in the one step that cannot be
-    # re-run cheaply. Seconds of retry buys back a manual recovery.
+    # the docs deploy were all lost to one flake. Seconds of retry buys back a manual recovery.
     local tag="$1" attempt=1 delay=5
     until git push origin "$tag"; do
         # A push can land and still report failure. Ask the remote rather than
@@ -154,7 +174,8 @@ extract_changelog_section() {
 }
 
 do_prepare() {
-    local version
+    local version docs=true
+    released=true
     version="$(extract_versions)"
     log "package=$PACKAGE_NAME version=$version"
 
@@ -166,10 +187,20 @@ do_prepare() {
 
     git fetch --tags --quiet origin || true
     if tag_exists "v$version"; then
-        log "v$version already released, nothing to publish"
-        emit_output released false
-        emit_output version "$version"
-        return 0
+        released=false
+        if ! on_tagged_commit "v$version"; then
+            log "v$version already released, nothing to publish"
+            emit_output released false
+            emit_output finalize false
+            emit_output docs false
+            emit_output version "$version"
+            return 0
+        fi
+        log "v$version is tagged on this commit, finishing its release without an upload"
+    fi
+    if newer_version_tagged "$version"; then
+        log "a newer version is tagged, leaving its docs in place"
+        docs=false
     fi
 
     log "running final test gate"
@@ -185,7 +216,9 @@ do_prepare() {
     extract_changelog_section "$version" .release-metadata/release-notes.md
     printf '%s\n' "$version" >.release-metadata/RELEASE_VERSION
 
-    emit_output released true
+    emit_output released "$released"
+    emit_output finalize true
+    emit_output docs "$docs"
     emit_output version "$version"
     log "prepared release v$version"
 }
@@ -213,11 +246,17 @@ do_finalize() {
         push_tag "v$version"
     fi
 
-    if gh release view "v$version" >/dev/null 2>&1; then
+    # A run killed mid-upload leaves a draft, which nobody can see: that is not a release.
+    if [[ "$(gh release view "v$version" --json isDraft --jq .isDraft 2>/dev/null)" == false ]]; then
         log "GitHub Release v$version already exists, skipping create"
     else
+        local latest=()
+        if newer_version_tagged "$version"; then
+            latest=(--latest=false)
+        fi
         gh release create "v$version" \
             --title "v$version" \
+            ${latest[@]+"${latest[@]}"} \
             --notes-file .release-metadata/release-notes.md \
             dist/*.whl dist/*.tar.gz
     fi
@@ -279,7 +318,9 @@ case "$phase" in
     all)
         do_prepare
         if [[ -f .release-metadata/RELEASE_VERSION ]]; then
-            do_publish_pypi
+            if [[ "$released" == true ]]; then
+                do_publish_pypi
+            fi
             do_finalize
         fi
         ;;

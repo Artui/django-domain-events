@@ -113,8 +113,6 @@ def test_an_event_whose_class_is_gone_is_skipped(order: OrderPlaced, record: lis
     """A name the registry no longer has cannot replay, nor fail the batch."""
     with transaction.atomic():
         event_id = fire(order)
-    from django_domain_events.models.event_record import EventRecord
-
     EventRecord.objects.filter(pk=event_id).update(name="testapp.Retired")
 
     assert replay_events([event_id]) == {"reopened": 0, "added": 0}
@@ -184,11 +182,7 @@ def test_it_does_not_wake_anything_when_nothing_changed(
 
 @pytest.fixture
 def owed_targets() -> Iterator[list[str]]:
-    """A fan-out receiver whose targets a test can change between fire and replay.
-
-    The callable reads this list each time it is called, so rewriting it is how
-    a test says "the destinations are different now".
-    """
+    """A fan-out receiver reading its targets from this list, so a test can change them."""
     current = ["a", "b"]
     receiver(Unheard, key="probe.fan", targets=lambda event, context: list(current))(
         lambda event: None
@@ -395,10 +389,7 @@ class _Runaway(BaseException):
 
 @pytest.fixture
 def throttled() -> Iterator[str]:
-    """A receiver of ``Unheard`` whose every call defers without counting,
-    bounded by a day, so a deferral measured from the wrong moment dead-letters.
-    Past five calls it raises a BaseException: ``drain_outbox`` ignores the
-    backoff, so a regression in setting the lane aside would otherwise hang."""
+    """A receiver that always defers uncounted, raising past five calls rather than hang."""
     calls_made: list[int] = []
 
     def defer(event: Unheard) -> None:
@@ -450,8 +441,7 @@ EXPIRE = "probe.expire"
 
 @pytest.fixture
 def expiry() -> Iterator[list[int]]:
-    """A receiver of ``Unheard`` due 48 hours after the event occurred, which
-    records the value of every event it runs for."""
+    """A receiver of ``Unheard`` due 48 hours after the event, recording each value it runs for."""
     ran: list[int] = []
     receiver(Unheard, key=EXPIRE, due=timedelta(hours=48))(lambda evt: ran.append(evt.value))
     yield ran

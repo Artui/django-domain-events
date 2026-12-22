@@ -49,10 +49,10 @@ class WrapsASet:
 class OpaqueCodec:
     """A codec that answers neither question, as a third party's might."""
 
-    def encode(self, event: object) -> dict[str, object]:  # pragma: no cover
+    def encode(self, event: object) -> dict[str, object]:
         return {}
 
-    def decode(self, event_class: type, payload: dict, version: int) -> object:  # pragma: no cover
+    def decode(self, event_class: type, payload: dict, version: int) -> object:
         return None
 
 

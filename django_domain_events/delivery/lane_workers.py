@@ -8,7 +8,7 @@ from contextvars import Context
 
 from django.db import connections
 
-from django_domain_events.delivery.deliver import dispatch_one
+from django_domain_events.delivery.dispatch_one import dispatch_one
 from django_domain_events.delivery.utils import close_after
 from django_domain_events.delivery.write_alias import write_alias
 from django_domain_events.types.delivery_status import DeliveryStatus

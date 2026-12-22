@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import threading
 import time
 
 import pytest
-from django.db import connection
+from django.db import connection, connections
 from django.db.backends.postgresql import psycopg_any
 
-from django_domain_events.delivery import wake as wake_module
+from django_domain_events.delivery import notify_relay as notify_relay_module
+from django_domain_events.delivery.utils import CHANNEL
 from django_domain_events.delivery.wake import notify_relay, wait_for_work
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -20,17 +22,13 @@ PSYCOPG2_CANNOT_LISTEN = "psycopg2 has no blocking notifies(); the relay polls t
 
 @pytest.fixture(autouse=True)
 def _no_notification_left_over() -> None:
-    """The last-sent times are process state, so a NOTIFY an earlier test (or an
-    earlier ``fire()``) sent would suppress the one this test expects to see."""
-    wake_module._last_sent.clear()
+    """Forget when earlier tests sent a NOTIFY, which would suppress the one a test expects."""
+    notify_relay_module._last_sent.clear()
 
 
 @pytest.fixture(autouse=True)
 def _fakes_stand_for_psycopg3(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The fake connections below model psycopg 3's ``notifies``, so they run as
-    psycopg 3 whichever driver is installed, and the coalescing and draining
-    they hold are asserted under psycopg2 too. A test about the driver itself
-    sets it again, or reads ``LOADED_IS_PSYCOPG3``, which this does not touch."""
+    """The fake connections model psycopg 3's ``notifies``, so run as it whatever is installed."""
     monkeypatch.setattr(psycopg_any, "is_psycopg3", True)
 
 
@@ -60,13 +58,9 @@ def test_a_notification_wakes_the_waiter() -> None:
         pytest.skip("LISTEN/NOTIFY is Postgres only")
     if not LOADED_IS_PSYCOPG3:
         pytest.skip(PSYCOPG2_CANNOT_LISTEN)
-    import threading
-    import time
 
     def notify_soon() -> None:
         time.sleep(0.1)
-        from django.db import connections
-
         connections["default"].close()
         notify_relay()
 
@@ -84,15 +78,14 @@ def test_notifications_queued_while_busy_wake_the_relay_once() -> None:
         pytest.skip("LISTEN/NOTIFY is Postgres only")
     if not LOADED_IS_PSYCOPG3:
         pytest.skip(PSYCOPG2_CANNOT_LISTEN)
-    import psycopg
-    from django.db import connections
+    import psycopg  # noqa: PLC0415 - absent in the CI job that runs under psycopg2
 
     listener = connections["default"]
     assert wait_for_work(0.01) is False
     params = listener.get_connection_params()
     with psycopg.connect(**params, autocommit=True) as sender:
         for i in range(5):
-            sender.execute("SELECT pg_notify(%s, %s)", (wake_module.CHANNEL, str(i)))
+            sender.execute("SELECT pg_notify(%s, %s)", (CHANNEL, str(i)))
     time.sleep(0.1)
     with listener.cursor() as cursor:
         cursor.execute("SELECT 1")

@@ -3,20 +3,26 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from django.db import connection, connections, transaction
 from django.db.backends.postgresql import psycopg_any
 
 from django_domain_events import checks
+from django_domain_events.checks.check_database_measures_characters import _server_encoding
 from django_domain_events.declaration.any_event import AnyEvent
 from django_domain_events.declaration.registry import registry
+from django_domain_events.delivery.drain_outbox import drain_outbox
 from django_domain_events.delivery.fire import fire
 from django_domain_events.delivery.write_alias import write_alias
+from django_domain_events.models.delivery_record import DeliveryRecord
+from django_domain_events.models.event_record import EventRecord
 from django_domain_events.scope.suppressed import suppressed
 from django_domain_events.types.delivery_mode import DeliveryMode
+from django_domain_events.types.delivery_status import DeliveryStatus
 from django_domain_events.types.registered_receiver import RegisteredReceiver
+from django_domain_events.utils import TERMINAL
 from tests.conftest import Plans, delivery_table_access, event_deleted, receiver_deleted
 from tests.testapp.events import OrderPlaced
 
@@ -98,10 +104,6 @@ def test_it_does_nothing_without_a_database_to_look_at() -> None:
 @pytest.mark.django_db(transaction=True)
 def test_it_does_nothing_before_the_table_exists() -> None:
     """migrate passes a database and runs this before any table exists."""
-    from django.db import connection
-
-    from django_domain_events.models.delivery_record import DeliveryRecord
-
     with connection.schema_editor() as editor:
         editor.delete_model(DeliveryRecord)
     try:
@@ -137,8 +139,6 @@ def test_a_settled_row_naming_a_retired_event_is_not_reported(
     order: OrderPlaced, record: list[str]
 ) -> None:
     """History, not a problem."""
-    from django_domain_events.delivery.drain_outbox import drain_outbox
-
     with transaction.atomic():
         fire(order)
     drain_outbox()
@@ -167,11 +167,6 @@ def test_the_declaration_check_does_nothing_without_a_database() -> None:
 @pytest.mark.django_db(transaction=True)
 def test_the_declaration_check_does_nothing_before_the_table_exists() -> None:
     """Registered under the database tag, so migrate runs it before the tables."""
-    from django.db import connection
-
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.models.event_record import EventRecord
-
     with connection.schema_editor() as editor:
         editor.delete_model(DeliveryRecord)
         editor.delete_model(EventRecord)
@@ -188,9 +183,6 @@ def test_a_claimed_row_for_a_deleted_receiver_is_still_owed(
     order: OrderPlaced, record: list[str]
 ) -> None:
     """A worker that died after claiming leaves a row claimed with a lapsed lease."""
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.types.delivery_status import DeliveryStatus
-
     with transaction.atomic():
         fire(order)
     DeliveryRecord.objects.filter(receiver_key="testapp.durable_receiver").update(
@@ -207,9 +199,6 @@ def test_a_claimed_row_for_a_deleted_receiver_is_still_owed(
 @pytest.mark.django_db(transaction=True)
 def test_both_warnings_agree_on_what_is_still_owed(order: OrderPlaced, record: list[str]) -> None:
     """The docs say they do, and they did not: one omitted CLAIMED."""
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.types.delivery_status import DeliveryStatus
-
     with transaction.atomic():
         fire(order)
     DeliveryRecord.objects.update(status=DeliveryStatus.CLAIMED, claimed_by="dead-worker")
@@ -249,11 +238,7 @@ def test_a_misspelt_wake_mode_is_an_error(settings, mode: object) -> None:
 
 @pytest.fixture
 def driver(monkeypatch: pytest.MonkeyPatch) -> Callable[[str, bool], None]:
-    """Stand in a backend and a driver for the write connection, on any backend.
-
-    Reading ``vendor`` opens no connection, so the check never learns the
-    connection behind it is SQLite.
-    """
+    """Stand in a backend and a driver for the write connection, on any backend."""
 
     def stand_in(vendor: str, psycopg3: bool) -> None:
         monkeypatch.setattr(connections[write_alias()], "vendor", vendor)
@@ -317,8 +302,7 @@ class _EncodingCursor:
 
 @pytest.fixture
 def server(monkeypatch: pytest.MonkeyPatch) -> Callable[[str, str], list[str]]:
-    """Stand in a backend for the write connection, and the encoding its server
-    reports, on any backend. Returns the statements the check sends."""
+    """Stand in a backend and its server's encoding, returning the statements the check sends."""
 
     def stand_in(vendor: str, encoding: str) -> list[str]:
         sent: list[str] = []
@@ -375,7 +359,7 @@ def test_the_server_spells_its_encoding_as_the_check_reads_it() -> None:
     """The stand-in above answers as this does."""
     if connection.vendor != "postgresql":
         pytest.skip("SHOW server_encoding is a Postgres statement")
-    assert checks._server_encoding(write_alias()) == "UTF8"
+    assert _server_encoding(write_alias()) == "UTF8"
     assert checks.check_database_measures_characters(databases=[write_alias()]) == []
 
 
@@ -441,16 +425,12 @@ def test_a_prune_switch_that_is_not_a_bool_is_an_error(settings, switch: object)
 
 
 def _one_row_in_every_status(name_for: Callable[[str], str], key_for: Callable[[str], str]) -> None:
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.models.event_record import EventRecord
-    from django_domain_events.types.delivery_status import DeliveryStatus
-
     for status in DeliveryStatus:
         event = EventRecord.objects.create(
             name=name_for(status.value),
             version=1,
             payload={},
-            occurred_at=datetime(2026, 10, 1, tzinfo=timezone.utc),
+            occurred_at=datetime(2026, 10, 1, tzinfo=UTC),
         )
         DeliveryRecord.objects.create(
             event=event,
@@ -461,9 +441,6 @@ def _one_row_in_every_status(name_for: Callable[[str], str], key_for: Callable[[
 
 
 def _owed_statuses() -> list[str]:
-    from django_domain_events.types.delivery_status import DeliveryStatus
-    from django_domain_events.utils import TERMINAL
-
     return sorted(s.value for s in DeliveryStatus if s not in TERMINAL)
 
 

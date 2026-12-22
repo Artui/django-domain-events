@@ -7,7 +7,7 @@ import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 import django
@@ -95,8 +95,6 @@ def test_an_inline_receiver_raising_takes_the_event_row_with_it(
     order: OrderPlaced, record: list[str]
 ) -> None:
     """INLINE needs no durability: its failure rolls back the change and event."""
-    from django_domain_events.declaration.registry import registry
-
     receiver = registry.receiver_for_key("testapp.inline_receiver")
     original = receiver.func
 
@@ -131,7 +129,7 @@ def test_the_warning_can_be_turned_off(order: OrderPlaced, record: list[str], se
 
 def test_dedupe_key_and_occurred_at_are_recorded(order: OrderPlaced, record: list[str]) -> None:
     """occurred_at is domain time, which differs from recorded_at on a backfill."""
-    happened = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    happened = datetime(2020, 1, 1, tzinfo=UTC)
     with transaction.atomic():
         fire(order, dedupe_key="order-7", occurred_at=happened)
     row = EventRecord.objects.get()
@@ -199,8 +197,6 @@ def test_a_non_eager_receiver_waits_for_the_relay(order: OrderPlaced, record: li
 
 def test_an_eager_receiver_raising_leaves_the_row_owed(record: list[str]) -> None:
     """The relay is the fallback, so an eager failure is a retry rather than a loss."""
-    from django_domain_events.declaration.registry import registry
-
     entry = registry.receiver_for_key("testapp.eager")
     original = entry.func
 

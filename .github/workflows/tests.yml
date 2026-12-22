@@ -32,6 +32,23 @@ jobs:
       - name: ty
         run: uv run ty check django_domain_events
 
+  pre-commit:
+    name: pre-commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --all-groups
+      # `lint` runs ruff and ty, and `secrets` reads the whole history, where the
+      # gitleaks hook reads only what is staged, which here is nothing.
+      - name: Every other hook, on every file
+        env:
+          SKIP: ruff-check,ruff-format,backend-type-check,gitleaks
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+
   docs:
     name: docs build
     runs-on: ubuntu-latest
@@ -118,8 +135,8 @@ jobs:
       # the runner exposes. The floor claim is about the oldest configuration
       # we support, so that is the one to install, and leaving the choice to
       # the image makes the answer drift when the image does.
-      - name: Install Python 3.10
-        run: uv python install 3.10
+      - name: Install Python 3.11
+        run: uv python install 3.11
       # `--refresh` on both resolutions below. This job's whole claim is "what a
       # consumer resolving from scratch would get", and the runner's uv cache is
       # shared across runs: without it the answer comes from whatever package
@@ -132,7 +149,7 @@ jobs:
       # `highest` and undoes the step above -- the job would then measure the
       # newest versions twice while reporting that it tested the oldest.
       - name: Install
-        run: uv sync --frozen --all-groups --all-extras --python 3.10
+        run: uv sync --frozen --all-groups --all-extras --python 3.11
       - name: Name the versions that produced
         run: uv pip list
       - name: Test
@@ -146,7 +163,7 @@ jobs:
       # actually gets.
       - name: Import the package installed alone, at its floors
         run: |
-          uv venv --python 3.10 .venv-floor
+          uv venv --python 3.11 .venv-floor
           uv pip install --python .venv-floor/bin/python --resolution lowest-direct --refresh -e .
           uv pip list --python .venv-floor/bin/python
           .venv-floor/bin/python - <<'PY'
@@ -177,30 +194,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
         django-version: ["4.2", "5.0", "5.1", "5.2", "6.0", "6.1"]
         exclude:
-          # Django 4.2 supports Python 3.8–3.12
+          # Django 4.2 supports Python up to 3.12
           - python-version: "3.13"
             django-version: "4.2"
           - python-version: "3.14"
             django-version: "4.2"
-          # Django 5.0 supports Python 3.10–3.12
+          # Django 5.0 supports Python up to 3.12
           - python-version: "3.13"
             django-version: "5.0"
           - python-version: "3.14"
             django-version: "5.0"
-          # Django 5.1 supports Python 3.10–3.13
+          # Django 5.1 supports Python up to 3.13
           - python-version: "3.14"
             django-version: "5.1"
           # Django 6.0 supports Python 3.12+
-          - python-version: "3.10"
-            django-version: "6.0"
           - python-version: "3.11"
             django-version: "6.0"
           # Django 6.1 requires Python 3.12+
-          - python-version: "3.10"
-            django-version: "6.1"
           - python-version: "3.11"
             django-version: "6.1"
 
@@ -568,7 +581,7 @@ jobs:
     # always(), never !cancelled(): a skipped job reports a skipped check, and
     # branch protection counts a skipped required check as passing.
     if: always()
-    needs: [lint, docs, example, floor, release-branch, test, test-postgres, test-psycopg2, test-mysql]
+    needs: [lint, pre-commit, docs, example, floor, release-branch, test, test-postgres, test-psycopg2, test-mysql]
     runs-on: ubuntu-latest
     steps:
       # Pass on an exact `success` from every job above, rather than failing on

@@ -2,20 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from contextlib import contextmanager
-from contextvars import ContextVar
-from dataclasses import dataclass
 
+from django_domain_events.scope.suppression_for import _stack, _Suppression, suppression_for
 
-@dataclass(frozen=True, slots=True)
-class _Suppression:
-    classes: tuple[type, ...]
-    reason: str
-    record: bool
-
-
-_stack: ContextVar[tuple[_Suppression, ...]] = ContextVar(
-    "django_domain_events_suppressed", default=()
-)
+__all__ = ["suppressed", "suppression_for"]
 
 
 @contextmanager
@@ -42,7 +32,7 @@ def suppressed(*event_classes: type, reason: str, record: bool = True) -> Genera
             "suppressed() needs a reason. It lands on the row, and an event "
             "dropped without one is indistinguishable from a bug."
         )
-    from django_domain_events.models.event_record import EventRecord
+    from django_domain_events.models.event_record import EventRecord  # noqa: PLC0415 - needs the app registry
 
     limit = EventRecord.suppressed_reason.field.max_length
     assert limit is not None
@@ -64,15 +54,3 @@ def suppressed(*event_classes: type, reason: str, record: bool = True) -> Genera
         yield
     finally:
         _stack.reset(token)
-
-
-def suppression_for(event_class: type) -> tuple[str, bool] | None:
-    """The reason and the record flag if this class is suppressed, else None."""
-    matches = [
-        s
-        for s in _stack.get()
-        if not s.classes or any(issubclass(event_class, c) for c in s.classes)
-    ]
-    if not matches:
-        return None
-    return matches[-1].reason, all(s.record for s in matches)

@@ -7,9 +7,9 @@ from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
-from django_domain_events.delivery.wake import notify_relay
+from django_domain_events.delivery.notify_relay import notify_relay
 from django_domain_events.delivery.write_alias import write_alias
-from django_domain_events.settings import setting
+from django_domain_events.settings.setting import setting
 from django_domain_events.types.delivery_status import DeliveryStatus
 
 
@@ -35,8 +35,8 @@ def requeue_dead(
     other reason is an operator reading a dead-letter list and picking the four
     they understand.
     """
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.models.event_record import EventRecord
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
+    from django_domain_events.models.event_record import EventRecord  # noqa: PLC0415 - needs the app registry
 
     if limit is not None and limit < 0:
         raise ValueError(f"limit cannot be negative, got {limit}")

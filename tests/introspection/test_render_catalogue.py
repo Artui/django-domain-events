@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
+from dataclasses import dataclass
 
 import pytest
 
@@ -11,6 +12,7 @@ from django_domain_events.introspection.render_catalogue import render_catalogue
 from django_domain_events.types.catalogue import Catalogue
 from django_domain_events.types.catalogue_event import CatalogueEvent
 from django_domain_events.types.catalogue_receiver import CatalogueReceiver
+from tests.conftest import event_registered
 
 
 def test_markdown_names_every_event_and_its_receivers() -> None:
@@ -111,10 +113,6 @@ def test_a_durable_receiver_still_shows_its_knobs() -> None:
 
 
 def test_the_upgrade_hook_is_called_out_in_prose() -> None:
-    from dataclasses import dataclass
-
-    from tests.conftest import event_registered
-
     @dataclass(frozen=True)
     class Noted:
         value: int

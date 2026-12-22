@@ -3,7 +3,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -44,7 +44,7 @@ def _app(name: str) -> Celery:
                 OrderPlaced(
                     order_id=order_id,
                     total=Decimal("1.00"),
-                    placed_at=datetime(2026, 11, 13, tzinfo=timezone.utc),
+                    placed_at=datetime(2026, 11, 13, tzinfo=UTC),
                     trace=CHAIN,
                     currency=Currency.EUR,
                     kind="retail",

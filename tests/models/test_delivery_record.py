@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -20,7 +20,7 @@ def _event() -> EventRecord:
         name="testapp.OrderPlaced",
         version=1,
         payload={},
-        occurred_at=datetime(2026, 8, 31, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 8, 31, tzinfo=UTC),
     )
 
 

@@ -13,7 +13,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone as django_timezone
 
 from django_domain_events.declaration.registry import registry
-from django_domain_events.delivery import deliver as deliver_module
+from django_domain_events.delivery import deliver_pending as deliver_pending_module
 from django_domain_events.delivery.claim_batch import claim_batch
 from django_domain_events.delivery.deliver import deliver_pending, dispatch_one
 from django_domain_events.delivery.drain_outbox import drain_outbox
@@ -68,8 +68,7 @@ def _lane_receiver(lane: str, event_class: type, **options: Any) -> RegisteredRe
 
 @pytest.fixture
 def lanes() -> Iterator[None]:
-    """``push`` and ``sms``, each with its own lease, and each able to defer
-    without counting, which needs ``give_up_after``."""
+    """``push`` and ``sms``, each with its own lease and able to defer without counting."""
     ORDER.clear()
     with (
         event_registered(Push, "tests.Push"),
@@ -95,13 +94,13 @@ def _fire(event_class: type, count: int = 1) -> None:
 def _claims(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[dict[str, Any]]]:
     """Every claim the pass makes, as the keyword arguments it made it with."""
     made: list[dict[str, Any]] = []
-    real = deliver_module.claim_batch
+    real = deliver_pending_module.claim_batch
 
     def spy(**kwargs: Any) -> list[int]:
         made.append(kwargs)
         return real(**kwargs)
 
-    monkeypatch.setattr(deliver_module, "claim_batch", spy)
+    monkeypatch.setattr(deliver_pending_module, "claim_batch", spy)
     yield made
 
 

@@ -4,7 +4,7 @@ import importlib
 import re
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
@@ -19,6 +19,7 @@ from django_domain_events.delivery.drain_outbox import drain_outbox
 from django_domain_events.delivery.fire import fire
 from django_domain_events.models.delivery_record import DeliveryRecord
 from django_domain_events.models.event_record import EventRecord
+from django_domain_events.operations import replay_events as replay_module
 from django_domain_events.operations.prune_events import prune_events
 from django_domain_events.types.delivery_status import DeliveryStatus
 from tests.conftest import stored
@@ -117,7 +118,7 @@ def test_a_settled_row_keeps_its_outcome(
 ) -> None:
     """Only owed work can be withdrawn."""
     event_id = _fired(order)
-    finished = datetime(2026, 10, 1, tzinfo=timezone.utc)
+    finished = datetime(2026, 10, 1, tzinfo=UTC)
     DeliveryRecord.objects.update(status=settled, completed_at=finished)
 
     assert cancel_deliveries([event_id]) == {"cancelled": 0, "in_flight": 0}
@@ -382,8 +383,6 @@ def test_a_cancel_issued_during_a_replay_is_not_overtaken_by_it(
     order: OrderPlaced, record: list[str]
 ) -> None:
     """The event lock, observed."""
-    from django_domain_events.operations import replay_events as replay_module
-
     event_id = _fired(order)
     drain_outbox()
     record.clear()

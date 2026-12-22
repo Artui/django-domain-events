@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID, uuid4
@@ -38,7 +38,7 @@ def _basket() -> Basket:
     return Basket(
         basket_id=7,
         total=Decimal("19.99"),
-        opened_at=datetime(2026, 8, 31, 9, tzinfo=timezone.utc),
+        opened_at=datetime(2026, 8, 31, 9, tzinfo=UTC),
         trace=uuid4(),
         currency=Currency.EUR,
         kind="retail",

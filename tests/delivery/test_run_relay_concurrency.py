@@ -14,7 +14,7 @@ from django.db import OperationalError, transaction
 from django.utils import timezone as django_timezone
 
 from django_domain_events.declaration.registry import registry
-from django_domain_events.delivery import deliver as deliver_module
+from django_domain_events.delivery import run_delivery as run_delivery_module
 from django_domain_events.delivery import run_relay as run_relay_module
 from django_domain_events.delivery.fire import fire
 from django_domain_events.delivery.lane_rate import LaneRate
@@ -179,7 +179,7 @@ def inline(monkeypatch: pytest.MonkeyPatch) -> Iterator[type[_InlineWorkers]]:
     """Run the threaded loop on ``_InlineWorkers``, prompt unless the test says otherwise."""
     monkeypatch.setattr(run_relay_module, "LaneWorkers", _InlineWorkers)
     monkeypatch.setattr(_InlineWorkers, "prompt", True)
-    monkeypatch.setattr(deliver_module.random, "random", lambda: 0.0)
+    monkeypatch.setattr(run_delivery_module.random, "random", lambda: 0.0)
     _InlineWorkers.made.clear()
     yield _InlineWorkers
     _InlineWorkers.made.clear()

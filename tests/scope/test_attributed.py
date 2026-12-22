@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from uuid import UUID, uuid4
 
 import pytest
-from django.contrib.auth.models import User
+from django.contrib.auth.models import AnonymousUser, User
+from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 
 from django_domain_events.delivery.fire import fire
 from django_domain_events.models.event_record import EventRecord
-from django_domain_events.scope.attributed import attributed, current_scope
+from django_domain_events.scope.attributed import _scope, attributed, current_scope
 from django_domain_events.scope.propagate_scope import propagate_scope
 from tests.testapp.events import OrderPlaced
 
@@ -136,8 +138,6 @@ def test_an_actor_that_is_not_a_model_still_gets_an_identity(
 
 def test_the_outermost_block_leaves_the_variable_unset() -> None:
     """Reset by token, not by writing the previous value back."""
-    from django_domain_events.scope.attributed import _scope
-
     assert _scope.get() is None
     with attributed(actor_key="system:x"):
         assert _scope.get() is not None
@@ -148,8 +148,6 @@ def test_an_actor_that_is_a_model_but_not_a_user_stays_out_of_the_foreign_key(
     order: OrderPlaced, record: list[str]
 ) -> None:
     """Any model has a pk, and the column is a foreign key to the user model."""
-    from django.contrib.contenttypes.models import ContentType
-
     victim = User.objects.create(username="victim")
     content_type = ContentType.objects.first()
     content_type.pk = victim.pk
@@ -192,16 +190,12 @@ def test_scope_data_is_copied_onto_the_row(order: OrderPlaced, record: list[str]
 
 def test_non_serialisable_scope_data_is_refused_at_the_block() -> None:
     """An unwritable value would raise inside fire(), far from its cause."""
-    from datetime import datetime
-
     with pytest.raises(TypeError, match="JSON-serialisable"), attributed(when=datetime.now()):
         pass
 
 
 def test_an_anonymous_user_is_not_an_actor(order: OrderPlaced, record: list[str]) -> None:
     """AnonymousUser must not be recorded as somebody of that name."""
-    from django.contrib.auth.models import AnonymousUser
-
     with attributed(actor=AnonymousUser(), source="web"), transaction.atomic():
         fire(order)
 

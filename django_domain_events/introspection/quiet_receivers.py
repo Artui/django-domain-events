@@ -6,7 +6,7 @@ from django.db import models
 from django.utils import timezone
 
 from django_domain_events.declaration.registry import registry
-from django_domain_events.settings import setting
+from django_domain_events.settings.setting import setting
 from django_domain_events.types.delivery_mode import DeliveryMode
 from django_domain_events.types.quiet_receiver import QuietReceiver
 from django_domain_events.utils import in_project_time
@@ -45,8 +45,8 @@ def quiet_receivers(
     The window defaults to RETENTION_DAYS, the window an ordinary event's
     deliveries are kept for.
     """
-    from django_domain_events.models.delivery_record import DeliveryRecord
-    from django_domain_events.models.receiver_last_success import ReceiverLastSuccess
+    from django_domain_events.models.delivery_record import DeliveryRecord  # noqa: PLC0415 - needs the app registry
+    from django_domain_events.models.receiver_last_success import ReceiverLastSuccess  # noqa: PLC0415 - needs the app registry
 
     window = within if within is not None else timedelta(days=setting("RETENTION_DAYS"))
     cutoff = (in_project_time(now) if now is not None else timezone.now()) - window

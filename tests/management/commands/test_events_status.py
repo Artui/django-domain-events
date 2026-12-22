@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 
 import pytest
@@ -47,7 +47,7 @@ def test_the_oldest_owed_is_reported_as_an_age(order: OrderPlaced, record: list[
     """The age is what an alert threshold is written against, not the timestamp."""
     with transaction.atomic():
         fire(order)
-    EventRecord.objects.update(recorded_at=datetime.now(timezone.utc) - timedelta(hours=2))
+    EventRecord.objects.update(recorded_at=datetime.now(UTC) - timedelta(hours=2))
     assert "oldest owed   72" in _run()
 
 
@@ -80,7 +80,7 @@ def test_json_reports_a_null_age_on_an_empty_outbox() -> None:
 
 
 def _schedule_one(key: str) -> None:
-    due = datetime.now(timezone.utc) + timedelta(days=14)
+    due = datetime.now(UTC) + timedelta(days=14)
     DeliveryRecord.objects.filter(receiver_key=key).update(available_at=due, due_at=due)
 
 
@@ -150,7 +150,7 @@ def test_json_carries_each_lane_and_how_long_its_pauses_have_left(
     """A renamed lane still held by a relay is listed with its pause and nothing owed."""
     with transaction.atomic():
         fire(order)
-    EventRecord.objects.update(recorded_at=datetime.now(timezone.utc) - timedelta(hours=2))
+    EventRecord.objects.update(recorded_at=datetime.now(UTC) - timedelta(hours=2))
     DeliveryRecord.objects.filter(receiver_key="testapp.with_context").update(
         status=DeliveryStatus.CLAIMED, claimed_by="w1"
     )

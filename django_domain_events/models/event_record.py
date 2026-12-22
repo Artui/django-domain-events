@@ -75,7 +75,7 @@ class EventRecord(models.Model):
     """
 
     class Meta:
-        indexes = [
+        indexes = (
             models.Index(fields=["name", "recorded_at"]),
             # One partial index per policy: the ordinary event, nearly every row, costs neither.
             models.Index(
@@ -88,7 +88,7 @@ class EventRecord(models.Model):
                 condition=~models.Q(delete_when=""),
                 name="dde_consumed_by_policy",
             ),
-        ]
+        )
         verbose_name = "event record"
         verbose_name_plural = "event records"
 

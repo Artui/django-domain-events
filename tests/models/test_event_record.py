@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from django.db import models
@@ -16,7 +16,7 @@ def test_it_identifies_itself_by_name_and_id() -> None:
         name="testapp.OrderPlaced",
         version=1,
         payload={},
-        occurred_at=datetime(2026, 8, 31, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 8, 31, tzinfo=UTC),
     )
     assert str(row) == f"testapp.OrderPlaced#{row.pk}"
 
@@ -27,7 +27,7 @@ def test_the_actor_is_optional() -> None:
         name="testapp.OrderPlaced",
         version=1,
         payload={},
-        occurred_at=datetime(2026, 8, 31, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 8, 31, tzinfo=UTC),
         actor_key="system:relay",
         actor_label="the relay",
     )
@@ -41,7 +41,7 @@ def test_a_new_event_follows_the_ordinary_retention_window() -> None:
         name="testapp.OrderPlaced",
         version=1,
         payload={},
-        occurred_at=datetime(2026, 8, 31, tzinfo=timezone.utc),
+        occurred_at=datetime(2026, 8, 31, tzinfo=UTC),
     )
     row.refresh_from_db()
     assert row.retention_seconds is None
