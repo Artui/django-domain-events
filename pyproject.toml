@@ -71,7 +71,7 @@ dev = [
     "pre-commit>=4.0.0",
     "pytest>=8.0.0",
     "pytest-django>=4.9.0",
-    "pytest-cov>=6.0.0",
+    "pytest-cov>=7.0.0",
     "pytest-asyncio>=0.24.0",
     # Bounds every test's time (``timeout`` below), so a loop that no longer
     # ends fails the test it hangs in, named, rather than stalling the job
