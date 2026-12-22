@@ -15,6 +15,10 @@ A minor release because it drops Python 3.10. The dependency floors do not move.
 
 - **Python 3.10 is no longer supported**; `requires-python` is now `>=3.11`. 0.18.0 is the last release that supports Python 3.10, and pip on 3.10 keeps installing it.
 
+### Changed
+
+- Modules that held several public functions are now one module each. Every public name still imports from its old module. **A test that patches a name inside one of the split modules must patch the module that uses it**: for `delivery.deliver` that is now `delivery.run_delivery`, `delivery.dispatch_one`, `delivery.deliver_one` or `delivery.deliver_pending`, and for `delivery.wake`, `delivery.notify_relay` or `delivery.wait_for_work`.
+
 ### Documentation
 
 - The README opens in plain words: what `fire()` guarantees, that delivery is at least once, and that no message broker is needed.

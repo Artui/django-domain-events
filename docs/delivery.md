@@ -121,6 +121,7 @@ receiver fired. Register a receiver's callbacks with `robust=True` - a Celery
 `.delay()` meeting a broker that is down is the usual one.
 
 !!! warning "SKIP LOCKED is Postgres and MySQL 8"
+    The relay needs Postgres 12 or later, or MySQL 8.0 or later.
     SQLite has neither the statement nor the concurrency model that would make
     it meaningful. Declaration, `INLINE`, `ON_COMMIT`, `fire()`, the tables and
     `drain_outbox()` all work on every backend, so **a SQLite test suite is

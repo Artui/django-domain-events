@@ -39,7 +39,7 @@ Style, layering, comment length and the like are checks, in `pyproject.toml` and
 - A helper that one file uses stays there with a leading underscore. One that several files
   share goes in that subpackage's `utils.py`.
 - **A concern subpackage's `__init__.py` is empty.** Importing a leaf runs its parent first, so
-  a re-export there makes import cycles. `checks/`, `codecs/`, `models/`, `settings/` and
+  a re-export there makes import cycles. `admin/`, `checks/`, `codecs/`, `models/`, `settings/` and
   `types/` do re-export.
 - `delivery/deliver.py`, `delivery/wake.py` and `scope/causation.py` only re-export, for
   projects that import from them. `tests/test_import_paths.py` holds every name that moved.
@@ -51,7 +51,7 @@ Django imports the root while it is still loading apps, when no model can be imp
 
 - **A function the root re-exports imports its models inside the function.** At module level
   the import raises `AppRegistryNotReady` when the project starts. `admin/` and the management
-  commands load later, and nothing re-exports them, so they import models at the top.
+  commands load later, and the root does not re-export them, so they import models at the top.
 - **The re-exports are eager and stay eager.** A module and its function share a name, and a
   lazy `__getattr__` runs only for a name that is not there yet: one submodule of the same name
   bound first, and the import returns a module.

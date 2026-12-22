@@ -4,6 +4,9 @@ from importlib import import_module
 
 import pytest
 
+from django_domain_events.delivery import deliver
+from django_domain_events.delivery.utils import delivery_logger
+
 # Every name that moved to a module of its own, at the path it was importable from before.
 MOVED = {
     "checks": {
@@ -65,3 +68,8 @@ def test_a_moved_name_is_still_exported_from_its_old_module(old: str, name: str,
     module = import_module(f"django_domain_events.{old}")
     assert getattr(module, name) is getattr(import_module(f"django_domain_events.{home}"), name)
     assert name in module.__all__
+
+
+def test_the_delivery_logger_keeps_its_old_name_in_its_old_module() -> None:
+    assert deliver.logger is delivery_logger
+    assert "logger" in deliver.__all__

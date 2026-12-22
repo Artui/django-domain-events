@@ -3,7 +3,6 @@ from __future__ import annotations
 import threading
 import time
 
-import psycopg
 import pytest
 from django.db import connection, connections
 from django.db.backends.postgresql import psycopg_any
@@ -79,6 +78,8 @@ def test_notifications_queued_while_busy_wake_the_relay_once() -> None:
         pytest.skip("LISTEN/NOTIFY is Postgres only")
     if not LOADED_IS_PSYCOPG3:
         pytest.skip(PSYCOPG2_CANNOT_LISTEN)
+    import psycopg  # noqa: PLC0415 - absent in the CI job that runs under psycopg2
+
     listener = connections["default"]
     assert wait_for_work(0.01) is False
     params = listener.get_connection_params()
