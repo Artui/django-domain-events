@@ -3,7 +3,7 @@
 A small Django project that uses the declaration and delivery surface of
 `django-domain-events` for something a real application would actually want. It is here to be read as much
 as run: each receiver in [`shop/events.py`](shop/events.py) exists to show one
-knob doing one job, with the reason in its docstring.
+knob doing one job, with the reason under [The declarations](#the-declarations).
 
 ## Run it
 

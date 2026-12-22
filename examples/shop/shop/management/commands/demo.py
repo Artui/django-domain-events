@@ -1,5 +1,3 @@
-"""One scenario, start to finish, printing what the log actually recorded."""
-
 from __future__ import annotations
 
 import json
@@ -28,6 +26,7 @@ from django_domain_events import (
     deliver_pending,
     drain_outbox,
     event,
+    fire,
     outbox_health,
     prune_events,
     quiet_receivers,
@@ -65,23 +64,13 @@ def head(title: str) -> None:
 
 
 def check(claim: str, actual: object, expected: object) -> None:
-    """Assert what the line above just printed.
-
-    Without this the demo is a script that prints sentences, and CI running it
-    proves only that nothing raised. A receiver silently not firing, an eager
-    attempt that stopped being eager, a suppression that started delivering -
-    all of those would print the wrong number and exit 0.
-    """
+    """Exit non-zero when a claim the demo prints stops being true."""
     if actual != expected:
         raise SystemExit(f"BROKEN: {claim}: expected {expected!r}, got {actual!r}")
 
 
 def place_order(user: User, sku: str, quantity: int, cents: int) -> Order:
-    """The shape every write in this app takes.
-
-    One transaction. The row and the event are written together, so the event
-    exists if and only if the order does.
-    """
+    """The shape every write here takes: the row and its event in one transaction."""
     with transaction.atomic():
         order = Order.objects.create(customer=user, sku=sku, quantity=quantity, total_cents=cents)
         fire_order(order)
@@ -89,8 +78,6 @@ def place_order(user: User, sku: str, quantity: int, cents: int) -> Order:
 
 
 def fire_order(order: Order) -> None:
-    from django_domain_events import fire
-
     fire(
         OrderPlaced(
             order_id=order.pk,
@@ -104,11 +91,7 @@ def fire_order(order: Order) -> None:
 
 
 class _Collect(logging.Handler):
-    """Keeps the warnings the relay logs, so a step can check one was written.
-
-    With the delivery each was stamped with by the AROUND_DELIVERY hook, so a
-    step can check the relay's own lines carry it too.
-    """
+    """Keeps the warnings the relay logs, and the delivery the hook stamped on each."""
 
     def __init__(self) -> None:
         super().__init__(level=logging.WARNING)
@@ -138,8 +121,6 @@ class Command(BaseCommand):
 
     def handle(self, *args: Any, **options: Any) -> None:
         EventRecord.objects.all().delete()
-        # Else a second run inherits the first run's record of who succeeded,
-        # and step 13 would pass whether or not its own prune wrote one.
         ReceiverLastSuccess.objects.all().delete()
         Order.objects.all().delete()
         SentEmail.objects.all().delete()
@@ -188,8 +169,6 @@ class Command(BaseCommand):
         with transaction.atomic():
             order.cancelled = True
             order.save(update_fields=["cancelled"])
-            from django_domain_events import fire
-
             fire(OrderCancelled(order_id=order.pk, reason="customer changed their mind"))
         for _ in range(6):
             deliver_pending(worker_id="demo", ignore_backoff=True)
@@ -207,11 +186,6 @@ class Command(BaseCommand):
         )
 
         head("6. How far behind is the outbox?")
-        # A relay claimed the requeued row and stopped before finishing it, so
-        # the claimed counts have something to say: with nothing claimed, every
-        # receiver's zero would add up to a zero total whether or not it was
-        # counted. Its lease has already run out, which is also what lets the
-        # drains in the later steps take the row again.
         claim_batch(
             worker_id="demo-relay",
             now=now(),
@@ -270,8 +244,6 @@ class Command(BaseCommand):
 
         head("9. A receiver that knows the destination is gone stops at once")
         with transaction.atomic():
-            from django_domain_events import fire
-
             fire(ParcelDispatched(order_id=order.pk, carrier="parcelforce"))
         warnings = _Collect()
         relay_log = logging.getLogger("django_domain_events.delivery.deliver")
@@ -439,9 +411,6 @@ class Command(BaseCommand):
         print(f"   mail lane:    {deliver_pending(worker_id='demo', lane='mail')}")
         check("the mail lane's relay sends it", SentEmail.objects.count(), sent_before + 1)
         [mailer] = [r for e in catalogue().events for r in e.receivers if r.key == receipt]
-        # One wait between each pair of attempts, each drawn from zero up to
-        # its ceiling: the sum of the ceilings is the longest the budget can
-        # last, and half of it is how long it lasts on average.
         ceilings = [
             backoff(
                 n, base=mailer.backoff_base_seconds, cap=mailer.backoff_cap_seconds, jitter=1.0
@@ -454,11 +423,6 @@ class Command(BaseCommand):
         check("and an hour and a half on average", sum(ceilings) / 2, 1.5 * 3600)
 
         head("15. One relay serves both lanes, each in turn")
-        # The same two lanes, served by one process rather than one each: the
-        # relay visits them in sorted order, one claim per lane under that
-        # lane's own lease and batch size. A burst in one lane then delays the
-        # other by one of its batches, never by the whole burst. --once takes
-        # the same lanes, so this pass runs on SQLite too.
         audit = "shop.audit"
         replay_events([placed.pk], receiver_keys=[receipt, audit])
         sent_before = SentEmail.objects.count()
@@ -502,26 +466,17 @@ class Command(BaseCommand):
         after = {lane["lane"]: lane["owed"] for lane in json.loads(status.getvalue())["lanes"]}
         print(f"   events_status lanes: {after}")
         check("events_status shows each lane", sorted(after), ["default", "mail"])
-        # The mail lane only: what else the default lane's turn finds due
-        # depends on how the earlier steps' backoffs were drawn.
         check("and the mail lane is one row lighter", after["mail"], before["mail"] - 1)
 
         head("16. A reminder due a fortnight after the invoice")
         chase = "shop.chase_unpaid_invoice"
-        # The billing system sent both invoices thirteen days ago, so the
-        # reminders, due fourteen days after that, are due tomorrow. The
-        # first order was cancelled in step 5; the second is still open.
         issued = now() - timedelta(days=13)
         with transaction.atomic():
-            from django_domain_events import fire
-
             fire(InvoiceSent(order_id=order.pk), occurred_at=issued)
             fire(InvoiceSent(order_id=second.pk), occurred_at=issued)
         due = issued + timedelta(days=14)
 
         def reminders() -> list[DeliveryRecord]:
-            # Read afresh each time: a queryset caches the rows it first
-            # fetched, and every check below is about a later state.
             return list(DeliveryRecord.objects.filter(receiver_key=chase).order_by("pk"))
 
         print(f"   due at: {sorted({r.due_at.isoformat() for r in reminders()})}")
@@ -530,8 +485,6 @@ class Command(BaseCommand):
             {r.due_at for r in reminders()},
             {due},
         )
-        # A drain skips the backoff - everything the earlier steps left
-        # failing runs to its end here - and never skips a due time.
         drain_outbox()
         print(f"   after a drain: {[(r.status, r.attempts) for r in reminders()]}")
         check(
@@ -581,21 +534,9 @@ class Command(BaseCommand):
             SentEmail.objects.filter(subject__startswith="Reminder:").count(),
             1,
         )
-        # The late case: the reminder is due, and the quiet period it was waiting
-        # out ended before the row ran at all. Comparing against `ctx.due_at`
-        # alone would raise `NotYet` with a time already come, which is refused
-        # and recorded as a failure on every retry; flooring the comparison at
-        # the clock sends the reminder.
         with transaction.atomic():
-            from django_domain_events import fire
-
             late_invoice = fire(InvoiceSent(order_id=second.pk))
         [late] = DeliveryRecord.objects.filter(event=late_invoice, receiver_key=chase)
-        # As if the relay had been down: the row came due six days ago and has
-        # not been claimed since. (`fire` never writes a due time in the past,
-        # so a row can only be this late by waiting.) Its customer was last
-        # emailed four days ago, so the quiet period ended a day ago - after the
-        # row came due and before it ran.
         six_days_ago = now() - timedelta(days=6)
         DeliveryRecord.objects.filter(pk=late.pk).update(
             available_at=six_days_ago, due_at=six_days_ago
@@ -615,14 +556,7 @@ class Command(BaseCommand):
         )
         check("and sends exactly one email", SentEmail.objects.count(), emails + 1)
         head("17. The invoice is paid, so its reminder is cancelled")
-        # A new invoice for the open order, and its reminder due in a
-        # fortnight. Then the customer pays: the billing code knows the
-        # reminder is moot ahead of time, so rather than leave it to run and
-        # find nothing to do, it withdraws it, in the transaction that records
-        # the payment.
         with transaction.atomic():
-            from django_domain_events import fire
-
             invoice = fire(InvoiceSent(order_id=second.pk))
         [reminder] = DeliveryRecord.objects.filter(event=invoice, receiver_key=chase)
         emails = SentEmail.objects.count()
@@ -652,8 +586,6 @@ class Command(BaseCommand):
 
         head("18. A receiver declared async def runs to completion")
         with transaction.atomic():
-            from django_domain_events import fire
-
             delivered = fire(OrderDelivered(order_id=second.pk))
         print(f"   {deliver_pending(worker_id='demo')}")
         [review] = DeliveryRecord.objects.filter(
@@ -670,7 +602,6 @@ class Command(BaseCommand):
         check("and its body ran, sending the request once", asked, 1)
 
         head("19. A hook around each delivery puts its ids on every line")
-        # Restocked, so the INLINE check lets the next two orders through.
         StockLevel.objects.filter(sku="WIDGET").update(available=10)
         lines = _Lines()
         shop_log = logging.getLogger("shop")
@@ -699,10 +630,7 @@ class Command(BaseCommand):
         }
         with override_settings(DJANGO_DOMAIN_EVENTS=broken):
             fourth = place_order(user, "WIDGET", 1, 999)
-            # The claims are made at a clock fixed before the failure, so the
-            # backoff the failed row is given (a random fraction of two seconds,
-            # which can be a few milliseconds) is always still running: without
-            # it the pass sometimes retries the row it has just failed.
+            # The claims' clock is fixed before the failure, so the failed row's backoff still runs.
             print(f"   {deliver_pending(worker_id='demo', now=now())}")
         unreserved = DeliveryRecord.objects.get(
             receiver_key="shop.reserve_stock", event__dedupe_key=f"order-placed:{fourth.pk}"
@@ -728,18 +656,11 @@ class Command(BaseCommand):
         )
 
         head("21. A string longer than its column is refused before it is written")
-        # SQLite stores a string of any length, so without these refusals each
-        # of the four below would work here and fail on Postgres. Two are
-        # refused when a declaration runs, which is at import in a real
-        # project, so a too-long one stops it starting; the demo applies the
-        # decorators itself to show that nothing is registered.
         too_long = "x" * 256
         events_before = EventRecord.objects.count()
         refusals: list[str] = []
         try:
             with transaction.atomic():
-                from django_domain_events import fire
-
                 fire(
                     OrderPlaced(
                         order_id=fourth.pk,
@@ -792,15 +713,6 @@ class Command(BaseCommand):
         )
 
         head("22. A delivery started inside its claim's lease writes no second one")
-        # Every claim stamps a tenth more than the lease its lane's receivers
-        # share, so a row started soon after it is already leased for as long
-        # as its receiver needs, and the extension write before the receiver
-        # runs is skipped. This lane's receivers do not share one - the audit
-        # receiver declares lease_seconds=900 - so the claim stamps
-        # LEASE_SECONDS (30) plus a tenth: reserve_stock starts inside it, and
-        # the audit row is extended to its own 900 seconds when it starts.
-        # Seen in the statements, because nothing else can see a write that
-        # did not happen.
         fifth = place_order(user, "WIDGET", 1, 999)
         rows = {
             row.receiver_key: row.pk
@@ -810,8 +722,6 @@ class Command(BaseCommand):
         }
         table = connection.ops.quote_name(DeliveryRecord._meta.db_table)
         column = connection.ops.quote_name("lease_expires_at")
-        # The values each lease write was bound with: the new lease, then the
-        # row's own fence, whose one integer is the row's primary key.
         bound: list[object] = []
 
         def watch(execute: Any, sql: str, params: Any, many: bool, context: Any) -> Any:
@@ -830,7 +740,6 @@ class Command(BaseCommand):
             ["shop.audit"],
         )
         head("23. An operator pauses the mail lane, and the relays hold off")
-        # A relay reads the pauses at every pass; --once and deliver_pending() do not.
         replay_events([placed.pk], receiver_keys=[receipt])
         sent_before = SentEmail.objects.count()
         call_command("pause_lane", "mail", "--for", "600", stdout=StringIO())

@@ -1,11 +1,3 @@
-"""Settings for the example shop.
-
-SQLite by default so `python manage.py demo` runs with no setup. Set
-DDE_EXAMPLE_DATABASE=postgres for the half SQLite cannot show: more than one
-relay over one queue needs SELECT ... FOR UPDATE SKIP LOCKED, which SQLite has
-neither the statement nor the concurrency model for.
-"""
-
 from __future__ import annotations
 
 import getpass

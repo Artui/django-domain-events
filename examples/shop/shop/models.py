@@ -31,12 +31,7 @@ class SentEmail(models.Model):
 
 
 class PartnerSubscription(models.Model):
-    """A partner system that wants one event. Rows an operator edits, not code.
-
-    Which is the whole reason the forwarding receiver names its destinations
-    with `targets=` rather than being declared once per partner: the set lives
-    in data and changes without a deploy.
-    """
+    """A partner that wants one event: rows an operator edits, hence `targets=`, not code."""
 
     partner = models.CharField(max_length=64)
     event_name = models.CharField(max_length=255, db_index=True)
