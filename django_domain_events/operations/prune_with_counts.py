@@ -73,7 +73,7 @@ class _Seconds(models.Func):
     """A column of whole seconds as a duration, in the backend's own form."""
 
     template = "(%(expressions)s * 1000000)"
-    output_field = models.DurationField()
+    output_field: models.Field[Any, Any] = models.DurationField()
 
     def as_postgresql(self, compiler: Any, connection: Any, **extra: Any) -> Any:
         return self.as_sql(
