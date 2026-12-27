@@ -21,7 +21,7 @@ class EventRecord(models.Model):
 
     recorded_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
-    actor = models.ForeignKey(
+    actor = models.ForeignKey(  # ty: ignore[deprecated] - an untyped setting matches every overload
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
         null=True,

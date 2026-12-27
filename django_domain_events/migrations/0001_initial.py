@@ -51,7 +51,7 @@ class Migration(migrations.Migration):
                 ("suppressed_reason", models.CharField(blank=True, max_length=255)),
                 (
                     "actor",
-                    models.ForeignKey(
+                    models.ForeignKey(  # ty: ignore[deprecated] - as in the model
                         blank=True,
                         null=True,
                         on_delete=django.db.models.deletion.SET_NULL,
