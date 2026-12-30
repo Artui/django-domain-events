@@ -85,7 +85,9 @@ class DeliveryRecord(models.Model):
     populated table with nothing to backfill, and lets a row written before it
     existed mean exactly what it did.
 
-    No index: nothing filters or orders on it yet.
+    No index: ``outbox_health()`` filters on it and takes its oldest value, but
+    over the owed rows, which other indexes find. ``claim_batch`` filters on it
+    only when told to ignore the backoff, as ``drain_outbox()`` does in tests.
     """
 
     claimed_by = models.CharField(max_length=255, blank=True)
