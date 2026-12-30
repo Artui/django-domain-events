@@ -9,7 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `EventRecord.name` no longer has an index of its own, so each recorded event writes one index fewer, and two fewer on Postgres. A lookup by exact name uses the index on `(name, recorded_at)`. **If you search event names by prefix on Postgres** (`name__startswith`), that search loses its index, unless the database's collation is `C`. To keep one, add it in a migration of your own: `CREATE INDEX CONCURRENTLY my_event_name_like ON django_domain_events_eventrecord (name varchar_pattern_ops)`, in a `RunSQL` with `atomic = False` on the migration.
+- `EventRecord.name` no longer has an index of its own, so each recorded event writes one index fewer, and two fewer on Postgres. A lookup by exact name uses the index on `(name, recorded_at)`. **If you search event names by prefix on Postgres** (`name__startswith`), that search loses its index, unless the database's collation is `C`. To keep one, add it in a migration of your own. **That migration must depend on this package's `0010`**, which drops every index on `name` alone, including one you made before it ran:
+
+  ```python
+  class Migration(migrations.Migration):
+      atomic = False  # CONCURRENTLY cannot run in a transaction
+      dependencies = [
+          ("django_domain_events", "0010_alter_eventrecord_name"),
+          # and the last migration of your app, if it has one
+      ]
+      operations = [
+          migrations.RunSQL(
+              "CREATE INDEX CONCURRENTLY my_event_name_like"
+              " ON django_domain_events_eventrecord (name varchar_pattern_ops)",
+              "DROP INDEX CONCURRENTLY my_event_name_like",
+          )
+      ]
+  ```
 
 ## [0.19.0] — 2026-12-22
 
