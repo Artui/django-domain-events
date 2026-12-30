@@ -11,7 +11,7 @@ class EventRecord(models.Model):
 
     deliveries: models.Manager[DeliveryRecord]
 
-    name = models.CharField(max_length=255, db_index=True)
+    name = models.CharField(max_length=255)
     version = models.PositiveSmallIntegerField(default=1)
     payload = models.JSONField()
     dedupe_key = models.CharField(max_length=255, unique=True, null=True, blank=True)

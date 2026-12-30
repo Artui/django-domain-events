@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `EventRecord.name` no longer has an index of its own, so each recorded event writes one index fewer, and two fewer on Postgres. A lookup by exact name uses the index on `(name, recorded_at)`. **If you search event names by prefix on Postgres** (`name__startswith`), that search loses its index, unless the database's collation is `C`. To keep one, add it in a migration of your own: `CREATE INDEX CONCURRENTLY my_event_name_like ON django_domain_events_eventrecord (name varchar_pattern_ops)`, in a `RunSQL` with `atomic = False` on the migration.
+
 ## [0.19.0] — 2026-12-22
 
 A minor release because it drops Python 3.10. The dependency floors do not move.
