@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-12-30
+
 ### Changed
 
 - `EventRecord.name` no longer has an index of its own, so each recorded event writes one index fewer, and two fewer on Postgres. A lookup by exact name uses the index on `(name, recorded_at)`. **If you search event names by prefix on Postgres** (`name__startswith`), that search loses its index, unless the database's collation is `C`. To keep one, add it in a migration of your own. **That migration must depend on this package's `0010`**, which drops every index on `name` alone, including one you made before it ran:
@@ -1264,7 +1266,8 @@ A minor release because it drops Python 3.10. The dependency floors do not move.
   the concurrent relay is not here yet, which is why `--once` is required rather
   than defaulted.
 
-[Unreleased]: https://github.com/Artui/django-domain-events/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/Artui/django-domain-events/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/Artui/django-domain-events/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/Artui/django-domain-events/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/Artui/django-domain-events/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/Artui/django-domain-events/compare/v0.16.0...v0.17.0
